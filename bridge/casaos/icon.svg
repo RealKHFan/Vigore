@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="56" fill="#1F2A30"/>
+  <!-- bridge deck and arch -->
+  <path d="M40 168 H216" stroke="#F4F1EA" stroke-width="14" stroke-linecap="round"/>
+  <path d="M56 168 C 84 92, 172 92, 200 168" fill="none" stroke="#F4F1EA" stroke-width="12" stroke-linecap="round"/>
+  <path d="M96 168 V128 M128 168 V112 M160 168 V128" stroke="#F4F1EA" stroke-width="8" stroke-linecap="round"/>
+  <!-- the four macro colours as pillars under the deck -->
+  <rect x="58" y="182" width="24" height="34" rx="8" fill="#5B8DEF"/>
+  <rect x="96" y="182" width="24" height="34" rx="8" fill="#F27C5C"/>
+  <rect x="134" y="182" width="24" height="34" rx="8" fill="#F2C94C"/>
+  <rect x="172" y="182" width="24" height="34" rx="8" fill="#5DBB86"/>
+</svg>

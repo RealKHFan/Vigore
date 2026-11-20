@@ -1,0 +1,29 @@
+# Command-line install (see README "Install from the command line"). For CasaOS use casaos-compose.yaml.
+name: vigore-bridge
+
+services:
+  bridge:
+    build: .
+    image: vigore-bridge:local
+    container_name: vigore-bridge
+    restart: unless-stopped
+    init: true                # passes "docker stop" on to Python so it exits at once
+    env_file: bridge.env      # provider, model and API key (see bridge.env.example)
+    ports:
+      - "8787:8787"           # LAN + VPN only: never forward this port on the router
+    volumes:
+      - data:/data            # pairing token + TLS certificate; survives updates
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:                  # only to take over /data and switch to the bridge user at start
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

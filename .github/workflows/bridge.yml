@@ -1,0 +1,73 @@
+name: bridge
+
+on:
+  push:
+    branches: [main]
+    paths: ["bridge/**", ".github/workflows/bridge.yml"]
+  pull_request:
+    paths: ["bridge/**", ".github/workflows/bridge.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Unit and integration tests
+        working-directory: bridge
+        run: python -m unittest discover -s tests -v
+      - name: Install both ways the README describes (command line + CasaOS) and check end to end
+        working-directory: bridge
+        run: python tests/docker_smoke.py
+
+  image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/realkhfan/vigore-bridge
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the bridge version
+        id: version
+        run: echo "version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' bridge/bridge.py)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build for PC (amd64) and Raspberry Pi (arm64), push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: bridge
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/RealKHFan/Vigore
+            org.opencontainers.image.description=Vigore bridge: food photos from the Vigore app to the AI you choose
+      - name: The arm64 image starts, makes its certificate and drops root
+        run: |
+          docker run -d --name armcheck --platform linux/arm64 -e VIGORE_MODEL=check -e VIGORE_API_KEY=x \
+            "$IMAGE@${{ steps.build.outputs.digest }}"
+          for i in $(seq 1 90); do
+            docker logs armcheck 2>&1 | grep -q "certificate SHA-256" && break
+            sleep 2
+          done
+          docker logs armcheck 2>&1 | grep -v "pairing token"
+          docker logs armcheck 2>&1 | grep -q "certificate SHA-256"
+          docker top armcheck -eo pid,uid,args | awk '$3 == "python" {found = 1; if ($2 != 10001) bad = 1} END {exit !(found && !bad)}'
