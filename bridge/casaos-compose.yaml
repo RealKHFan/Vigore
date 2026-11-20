@@ -1,9 +1,9 @@
 # CasaOS: App Store > + > Install a customized app > Import (top right) > paste this file.
-# Fill in VIGORE_MODEL and VIGORE_API_KEY (and VIGORE_PROVIDER / VIGORE_BASE_URL if not OpenAI) before Install.
+# Fill in VIGORE_PROVIDER, VIGORE_BASE_URL and VIGORE_MODEL (and VIGORE_API_KEY for a cloud AI) before Install.
 name: vigore-bridge
 services:
   vigore-bridge:
-    image: ghcr.io/realkhfan/vigore-bridge:0.2.0
+    image: ghcr.io/realkhfan/vigore-bridge:0.3.0
     container_name: vigore-bridge
     restart: unless-stopped
     init: true
@@ -13,7 +13,7 @@ services:
       VIGORE_BASE_URL: ""
       VIGORE_MODEL: ""
       VIGORE_API_KEY: ""
-      VIGORE_TIMEOUT: "60"
+      VIGORE_TIMEOUT: "120"
     ports:
       - target: 8787
         published: "8787"
@@ -39,19 +39,19 @@ services:
       envs:
         - container: VIGORE_PROVIDER
           description:
-            en_US: "openai = any OpenAI-compatible API (OpenAI, Mistral, OpenRouter); anthropic = Claude"
+            en_US: "ollama = a local model on your own computer; openai = any OpenAI-compatible API (OpenAI, Mistral, OpenRouter); anthropic = Claude"
         - container: VIGORE_BASE_URL
           description:
-            en_US: "Empty = the provider's official API. Mistral: https://api.mistral.ai/v1"
+            en_US: "Ollama: http://<AI computer>:11434/v1 (required). Empty = the provider's official API. Mistral: https://api.mistral.ai/v1"
         - container: VIGORE_MODEL
           description:
-            en_US: "A model that accepts images, e.g. mistral-small-latest or claude-haiku-5-5"
+            en_US: "A model that accepts images, e.g. qwen3.5:4b (Ollama), mistral-small-latest or claude-haiku-5-5"
         - container: VIGORE_API_KEY
           description:
-            en_US: "Your API key for that provider. It stays on this server."
+            en_US: "Your API key for a cloud provider; empty for Ollama. It stays on this server."
         - container: VIGORE_TIMEOUT
           description:
-            en_US: "Seconds to wait for the AI"
+            en_US: "Seconds to wait for the AI's answer"
       ports:
         - container: "8787"
           description:
@@ -83,7 +83,7 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "0.2.0"
+  version: "0.3.0"
   tips:
     before_install:
-      en_US: "Set VIGORE_MODEL and VIGORE_API_KEY first. After install, open the logs for the pairing token and fingerprint."
+      en_US: "Set the AI first (local Ollama: provider ollama, base URL and model; cloud: model and API key). After install, open the logs for the pairing token and fingerprint."

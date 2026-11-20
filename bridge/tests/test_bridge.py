@@ -98,7 +98,7 @@ class ConfigTest(unittest.TestCase):
         cfg = config()
         self.assertEqual(cfg.provider, "openai")
         self.assertEqual(cfg.base_url, "https://api.openai.com/v1")
-        self.assertEqual((cfg.port, cfg.data_dir, cfg.timeout), (8787, "/data", 60.0))
+        self.assertEqual((cfg.port, cfg.data_dir, cfg.timeout), (8787, "/data", 120.0))
 
     def test_anthropic_default_url(self):
         self.assertEqual(config(VIGORE_PROVIDER="Anthropic").base_url, "https://api.anthropic.com/v1")
@@ -106,13 +106,20 @@ class ConfigTest(unittest.TestCase):
     def test_custom_base_url_loses_trailing_slash(self):
         self.assertEqual(config(VIGORE_BASE_URL="https://api.mistral.ai/v1/").base_url, "https://api.mistral.ai/v1")
 
+    def test_ollama_needs_a_base_url_but_no_key(self):
+        with self.assertRaises(ValueError):
+            config(VIGORE_PROVIDER="ollama")
+        cfg = config(VIGORE_PROVIDER="ollama", VIGORE_BASE_URL="http://10.0.0.78:11434/v1/", VIGORE_API_KEY="")
+        self.assertEqual((cfg.base_url, cfg.api_key), ("http://10.0.0.78:11434/v1", ""))
+
     def test_openai_compatible_without_key_is_allowed(self):
         self.assertEqual(config(VIGORE_API_KEY="").api_key, "")
 
     def test_rejected_settings(self):
         for overrides in [{"VIGORE_MODEL": ""}, {"VIGORE_PROVIDER": "gemini"},
                           {"VIGORE_PROVIDER": "anthropic", "VIGORE_API_KEY": ""},
-                          {"VIGORE_BASE_URL": "ftp://example.org"}, {"VIGORE_PORT": "abc"},
+                          {"VIGORE_BASE_URL": "ftp://example.org"}, {"VIGORE_BASE_URL": "http://pc:99999/v1"},
+                          {"VIGORE_BASE_URL": "http:///v1"}, {"VIGORE_PORT": "abc"},
                           {"VIGORE_PORT": "70000"}, {"VIGORE_TIMEOUT": "0"}]:
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 config(**overrides)
@@ -232,6 +239,23 @@ class RequestShapeTest(unittest.TestCase):
         _, headers, _ = bridge.build_request(config(VIGORE_API_KEY=""), JPEG, "image/jpeg", "")
         self.assertEqual(headers, {})
 
+    def test_ollama_request_forces_the_answer_format_and_turns_thinking_off(self):
+        cfg = config(VIGORE_PROVIDER="ollama", VIGORE_BASE_URL="http://10.0.0.78:11434/v1", VIGORE_API_KEY="")
+        url, headers, body = bridge.build_request(cfg, JPEG, "image/jpeg", "")
+        self.assertEqual((url, headers), ("http://10.0.0.78:11434/v1/chat/completions", {}))
+        self.assertEqual(body["reasoning_effort"], "none")
+        fmt = body["response_format"]
+        self.assertEqual((fmt["type"], fmt["json_schema"]["strict"]), ("json_schema", True))
+        item = fmt["json_schema"]["schema"]["properties"]["items"]["items"]
+        self.assertEqual(set(item["required"]), set(bridge.clean_item({"name_en": "a", "grams": 1})))
+        self.assertEqual(item["properties"]["preparation"]["enum"], list(bridge.PREPARATIONS))
+
+    def test_cloud_requests_stay_without_forced_format(self):
+        for provider in ("openai", "anthropic"):
+            _, _, body = bridge.build_request(config(VIGORE_PROVIDER=provider), JPEG, "image/jpeg", "")
+            self.assertNotIn("response_format", body)
+            self.assertNotIn("reasoning_effort", body)
+
     def test_anthropic_request(self):
         cfg = config(VIGORE_PROVIDER="anthropic")
         url, headers, body = bridge.build_request(cfg, JPEG, "image/png", "")
@@ -312,7 +336,8 @@ class ServerTest(ServerTestBase):
         self.assertEqual(self.call("GET", "/v1/status", token=self.token + "x")[0], 401)
         status, body = self.call("GET", "/v1/status")
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"ok": True, "version": bridge.VERSION, "provider": "openai", "model": "test-model"})
+        self.assertEqual(body, {"ok": True, "version": bridge.VERSION, "provider": "openai", "model": "test-model",
+                                "ai_reachable": True})
 
     def test_analyze_needs_the_token_and_reaches_no_provider_without_it(self):
         self.assertEqual(self.analyze(token="wrong")[0], 401)
@@ -499,6 +524,23 @@ class AnthropicServerTest(ServerTestBase):
         self.assertEqual(self.analyze(), (502, {"error": "provider_error", "provider_status": 529}))
 
 
+class OllamaServerTest(ServerTestBase):
+    provider = "ollama"
+    api_key = ""
+
+    def test_analyze_with_ollama(self):
+        self.fake.answer_openai(GOOD_ANSWER)
+        status, body = self.analyze(note="ate half")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["items"]), 2)
+        sent = self.fake.requests[0]
+        self.assertEqual(sent["path"], "/v1/chat/completions")
+        self.assertIsNone(sent["headers"].get("Authorization"))
+        payload = self.fake.last_json()
+        self.assertEqual(payload["reasoning_effort"], "none")
+        self.assertEqual(payload["response_format"]["json_schema"]["schema"], bridge.ANSWER_SCHEMA)
+
+
 class TimeoutTest(ServerTestBase):
     timeout = 0.5
 
@@ -509,10 +551,21 @@ class TimeoutTest(ServerTestBase):
 
 
 class UnreachableTest(ServerTestBase):
-    def test_unreachable_provider_gives_502(self):
-        self.server.cfg = bridge.Config.from_env({
-            "VIGORE_BASE_URL": f"http://127.0.0.1:{free_port()}/v1", "VIGORE_MODEL": "m"})
-        self.assertEqual(self.analyze(), (502, {"error": "provider_unreachable"}))
+    def point_at(self, base_url):
+        self.server.cfg = bridge.Config.from_env({"VIGORE_PROVIDER": "ollama", "VIGORE_BASE_URL": base_url,
+                                                  "VIGORE_MODEL": "m"})
+
+    def test_stopped_ai_server_gives_503_and_status_says_so(self):
+        self.point_at(f"http://127.0.0.1:{free_port()}/v1")  # computer on, nothing listening
+        self.assertEqual(self.analyze(), (503, {"error": "provider_unreachable"}))
+        self.assertFalse(self.call("GET", "/v1/status")[1]["ai_reachable"])
+
+    def test_switched_off_computer_is_reported_within_seconds(self):
+        # A non-answering address, like the AI computer at night (TEST-NET-1, never routed).
+        self.point_at("http://192.0.2.1:11434/v1")
+        started = time.monotonic()
+        self.assertEqual(self.analyze(), (503, {"error": "provider_unreachable"}))
+        self.assertLess(time.monotonic() - started, bridge.CONNECT_TIMEOUT + 2)  # not VIGORE_TIMEOUT (120 s)
 
 
 @unittest.skipUnless(hasattr(os, "getuid") and os.getuid() == 0, "needs root, like the container start")

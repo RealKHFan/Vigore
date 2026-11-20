@@ -18,11 +18,12 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 BRIDGE_UID = 10001                 # the unprivileged user the server runs as
 MAX_BODY = 8 * 1024 * 1024         # base64 of the largest image plus the JSON around it
 MAX_IMAGE = 5 * 1024 * 1024        # Anthropic's per-image limit; the phone sends ~0.3 MB
@@ -31,8 +32,21 @@ MAX_ITEMS = 20
 MAX_GRAMS = 3000
 MAX_NAME = 80
 MAX_PROVIDER_RESPONSE = 1024 * 1024
+CONNECT_TIMEOUT = 3                # seconds to notice that the AI computer is off
 ANTHROPIC_VERSION = "2026-10-21"
 PREPARATIONS = ("raw", "cooked", "boiled", "fried", "baked", "grilled", "roasted", "steamed", "other")
+ANSWER_SCHEMA = {  # the answer format a local model is forced into (provider "ollama")
+    "type": "object",
+    "properties": {"items": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"name_en": {"type": "string"}, "name_de": {"type": "string"}, "grams": {"type": "number"},
+                       "preparation": {"type": "string", "enum": list(PREPARATIONS)},
+                       "confidence": {"type": "number"}},
+        "required": ["name_en", "name_de", "grams", "preparation", "confidence"],
+        "additionalProperties": False}}},
+    "required": ["items"],
+    "additionalProperties": False,
+}
 USER_AGENT = f"vigore-bridge/{VERSION}"
 LANDING = (f"vigore-bridge {VERSION} is running.\n\n"
            "Pair it in Vigore: More > AI bridge. The pairing token and the certificate fingerprint\n"
@@ -65,12 +79,21 @@ class Config:
     @staticmethod
     def from_env(env):
         provider = env.get("VIGORE_PROVIDER", "openai").strip().lower()
-        defaults = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1"}
+        defaults = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1", "ollama": ""}
         if provider not in defaults:
-            raise ValueError("VIGORE_PROVIDER must be 'openai' (any OpenAI-compatible API) or 'anthropic'")
+            raise ValueError("VIGORE_PROVIDER must be 'openai' (any OpenAI-compatible API), 'anthropic' or 'ollama'")
         base_url = (env.get("VIGORE_BASE_URL", "").strip() or defaults[provider]).rstrip("/")
+        if not base_url:
+            raise ValueError("VIGORE_BASE_URL is required for ollama, e.g. http://10.0.0.78:11434/v1")
         if not base_url.startswith(("https://", "http://")):
             raise ValueError("VIGORE_BASE_URL must start with https:// (or http:// for a server on your own network)")
+        try:
+            parts = urllib.parse.urlsplit(base_url)
+            parts.port  # raises ValueError for a broken port
+        except ValueError:
+            raise ValueError("VIGORE_BASE_URL is not a valid URL") from None
+        if not parts.hostname:
+            raise ValueError("VIGORE_BASE_URL has no host name")
         model = env.get("VIGORE_MODEL", "").strip()
         if not model:
             raise ValueError("VIGORE_MODEL is not set")
@@ -79,7 +102,7 @@ class Config:
             raise ValueError("VIGORE_API_KEY is not set")
         try:
             port = int(env.get("VIGORE_PORT", "8787"))
-            timeout = float(env.get("VIGORE_TIMEOUT", "60"))
+            timeout = float(env.get("VIGORE_TIMEOUT", "120"))  # a local model on an old GPU is slow
         except ValueError:
             raise ValueError("VIGORE_PORT and VIGORE_TIMEOUT must be numbers") from None
         if not 0 <= port <= 65535 or not timeout > 0:
@@ -210,7 +233,24 @@ def build_request(cfg, image, mime, note):
         {"role": "user", "content": [
             {"type": "text", "text": text},
             {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}}]}]}
+    if cfg.provider == "ollama":
+        # Small local models: without a forced format they wrote invalid JSON in a test; with thinking on,
+        # one photo took 195 s on CPU instead of 5-31 s.
+        body["response_format"] = {"type": "json_schema",
+                                   "json_schema": {"name": "food_items", "strict": True, "schema": ANSWER_SCHEMA}}
+        body["reasoning_effort"] = "none"
     return cfg.base_url + "/chat/completions", headers, body
+
+
+def ai_reachable(cfg):
+    """A quick connection check, so a switched-off AI computer is reported in seconds, not after VIGORE_TIMEOUT."""
+    parts = urllib.parse.urlsplit(cfg.base_url)
+    try:
+        socket.create_connection((parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)),
+                                 timeout=CONNECT_TIMEOUT).close()
+        return True
+    except OSError:
+        return False
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -236,9 +276,9 @@ def call_provider(cfg, url, headers, body):
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, socket.timeout)):
             raise ProviderError(504, "provider_timeout") from None
-        raise ProviderError(502, "provider_unreachable") from None
+        raise ProviderError(503, "provider_unreachable") from None
     except OSError:
-        raise ProviderError(502, "provider_unreachable") from None
+        raise ProviderError(503, "provider_unreachable") from None
     if len(raw) > MAX_PROVIDER_RESPONSE:
         raise ProviderError(502, "provider_bad_response")
     try:
@@ -333,6 +373,8 @@ def parse_items(text):
 
 
 def analyze(cfg, image, mime, note):
+    if not ai_reachable(cfg):
+        raise ProviderError(503, "provider_unreachable")
     url, headers, body = build_request(cfg, image, mime, note)
     text = extract_text(cfg.provider, call_provider(cfg, url, headers, body))
     try:
@@ -374,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 cfg = self.server.cfg
                 return self.send_json(200, {"ok": True, "version": VERSION, "provider": cfg.provider,
-                                            "model": cfg.model})
+                                            "model": cfg.model, "ai_reachable": ai_reachable(cfg)})
             image, mime, note = parse_request(self.read_body())
             self.send_json(200, {"items": analyze(self.server.cfg, image, mime, note)})
         except BadRequest as e:
