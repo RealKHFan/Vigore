@@ -70,4 +70,6 @@ jobs:
           done
           docker logs armcheck 2>&1 | grep -v "pairing token"
           docker logs armcheck 2>&1 | grep -q "certificate SHA-256"
-          docker top armcheck -eo pid,uid,args | awk '$3 == "python" {found = 1; if ($2 != 10001) bad = 1} END {exit !(found && !bad)}'
+          # Under QEMU the command shows the emulator first, so match the script, not "python".
+          docker top armcheck -eo pid,uid,args | tee /dev/stderr \
+            | awk '/\/app\/bridge\.py/ && !/docker-init/ {found = 1; if ($2 != 10001) bad = 1} END {exit !(found && !bad)}'
