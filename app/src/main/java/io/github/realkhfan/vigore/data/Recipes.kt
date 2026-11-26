@@ -43,7 +43,7 @@ object Recipes {
         ingredients.map {
             Entry(
                 day = e.day, minute = e.minute, name = it.name, food = it.food, grams = it.grams * e.grams / weight,
-                unit = it.unit, per100 = it.per100, portion = it.portion, portionGrams = it.portionGrams,
+                unit = it.unit, per100 = it.per100, portion = it.portion, portionGrams = it.portionGrams, meal = e.meal,
             )
         }
     }

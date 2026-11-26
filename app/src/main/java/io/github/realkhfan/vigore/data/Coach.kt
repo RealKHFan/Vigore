@@ -186,6 +186,8 @@ data class CoachData(
     val reminders: Reminders = Reminders(),
     val training: TrainingSettings = TrainingSettings(),
     val trend: Double? = null,
+    /** What meal ideas leave out. */
+    val leaveOut: Set<LeaveOut> = emptySet(),
 ) {
     companion object {
         /** The DGE's guide for drinks a day; you change it with the water dialog. */
@@ -199,6 +201,11 @@ data class CoachData(
 
     /** The targets for [day] (an epoch day). */
     fun targetsFor(day: Int): Targets? = week?.get(weekday(day) - 1)
+
+    /** The latest earlier goal that differs from the current one, to reopen. */
+    fun previousGoal(): Phase? = profile?.let { p ->
+        phases.dropLast(1).lastOrNull { it.goal != p.goal || it.rate != p.rate || it.goalWeight != p.goalWeight }
+    }
 
     /** The first check-in day after the goal was set and after the last check-in; null (due now) for data from 0.3. */
     fun nextCheckIn(): Int? {
@@ -328,6 +335,7 @@ object CoachFormat {
         .put("reminders", c.reminders.toJson())
         .put("training", c.training.toJson())
         .put("trend", c.trend)
+        .put("leaveOut", JSONArray(c.leaveOut.map { it.name }))
 
     /** Throws if anything is missing or out of range. */
     fun decode(o: JSONObject, days: IntRange): CoachData {
@@ -355,6 +363,7 @@ object CoachFormat {
             o.optJSONObject("reminders")?.let { Reminders.from(it) } ?: Reminders(),
             o.optJSONObject("training")?.let { TrainingSettings.from(it) } ?: TrainingSettings(), // added in 0.8
             if (o.has("trend") && !o.isNull("trend")) o.getDouble("trend").also { require(it in 20.0..400.0) } else null, // added in 0.9
+            names("leaveOut")?.mapNotNull { n -> LeaveOut.entries.find { it.name == n } }?.toSet() ?: emptySet(), // added in 1.1
         )
     }
 

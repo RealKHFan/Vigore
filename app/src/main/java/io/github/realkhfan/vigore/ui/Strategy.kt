@@ -28,6 +28,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,10 +121,11 @@ fun WeekBars(week: List<Targets>, today: Int? = null) {
  * [state] is null while the estimate is being worked out.
  */
 @Composable
-fun StrategyTab(data: CoachData, state: CoachState?, today: Int, onCheckIn: () -> Unit, onChange: () -> Unit) {
+fun StrategyTab(data: CoachData, state: CoachState?, today: Int, onCheckIn: () -> Unit, onReopen: () -> Unit = {}, onChange: () -> Unit) {
     Secure()
     val p = data.profile
     val week = data.week
+    var reopening by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Strategy", style = MaterialTheme.typography.headlineSmall)
         if (p == null || week == null) {
@@ -174,9 +181,20 @@ fun StrategyTab(data: CoachData, state: CoachState?, today: Int, onCheckIn: () -
                 }
             }
             if (p.program == Program.COACHED) Muted("Fat never goes below ${decimal(Coach.FAT_MIN_PER_KG * (state?.trend ?: p.weightKg), 0)} g a day (0.6 g per kg).")
+            data.previousGoal()?.let { g ->
+                val text = goalText(g.goal, g.rate, g.goalWeight, state?.trend ?: p.weightKg)
+                OutlinedButton(onClick = { reopening = true }, enabled = state != null) { Text("Reopen previous goal") }
+                if (reopening) AlertDialog(
+                    onDismissRequest = { reopening = false },
+                    title = { Text("Reopen “$text”?") },
+                    text = { Text("Your goal from ${dayInText(g.start, today)} comes back as a new phase, with targets from today's estimate, as when you change the goal.") },
+                    confirmButton = { TextButton(onClick = { reopening = false; onReopen() }) { Text("Reopen") } },
+                    dismissButton = { TextButton(onClick = { reopening = false }) { Text("Cancel") } },
+                )
+            }
         }
         Section("Check-ins") {
-            if (data.checkIns.isEmpty()) Muted("Your first check-in is ${dayText(next, today).replaceFirstChar { it.lowercase() }}.")
+            if (data.checkIns.isEmpty()) Muted("Your first check-in is ${dayInText(next, today)}.")
             data.checkIns.reversed().take(8).forEachIndexed { i, c ->
                 if (i > 0) HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {

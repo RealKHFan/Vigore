@@ -74,6 +74,8 @@ data class TrainingSettings(
     val dumbbellStep: Double = 2.0,
     val machineStep: Double = 5.0,
     val plan: Plan? = null,
+    /** Fixed dumbbells you have (kg, lightest first); empty: adjustable ones in [dumbbellStep]s. */
+    val dumbbells: List<Double> = emptyList(),
 ) {
     fun restFor(exercise: String, warmup: Boolean) = if (warmup) minOf(60, rest) else restBy[exercise] ?: rest
 
@@ -82,24 +84,28 @@ data class TrainingSettings(
 
     fun toJson(): JSONObject = JSONObject().put("bar", bar).put("plates", JSONArray(plates)).put("rest", rest)
         .put("restBy", JSONObject(restBy as Map<*, *>)).put("dumbbellStep", dumbbellStep).put("machineStep", machineStep)
-        .apply { plan?.let { put("plan", it.toJson()) } }
+        .put("dumbbells", JSONArray(dumbbells)).apply { plan?.let { put("plan", it.toJson()) } }
 
     companion object {
         val PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
         val ALL_PLATES = listOf(50.0, 25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 2.0, 1.25, 1.0, 0.5, 0.25)
         val RESTS = 15..900
         val STEPS = 0.25..20.0
+        val DUMBBELL = 0.5..100.0
+        const val DUMBBELLS = 20
 
         fun from(o: JSONObject): TrainingSettings {
             val plates = o.getJSONArray("plates").let { a -> List(a.length()) { a.getDouble(it) } }
             val by = o.getJSONObject("restBy").let { r -> r.keys().asSequence().associateWith { r.getInt(it) } }
-            // Steps and the plan came in 0.9.
+            // Steps and the plan came in 0.9, your dumbbells in 1.2.
             return TrainingSettings(
                 o.getDouble("bar"), plates, o.getInt("rest"), by, o.optDouble("dumbbellStep", 2.0), o.optDouble("machineStep", 5.0),
                 o.optJSONObject("plan")?.let(Plan::from),
+                o.optJSONArray("dumbbells")?.let { a -> List(a.length()) { a.getDouble(it) } }.orEmpty(),
             ).also { t ->
                 require(t.bar in 0.0..50.0 && t.plates.all { it in 0.1..50.0 } && t.rest in RESTS && t.restBy.values.all { it in RESTS })
                 require(t.dumbbellStep in STEPS && t.machineStep in STEPS)
+                require(t.dumbbells.size <= DUMBBELLS && t.dumbbells.all { it in DUMBBELL } && t.dumbbells == t.dumbbells.distinct().sorted())
             }
         }
     }
@@ -131,11 +137,15 @@ object WarmUps {
     val PLAN = listOf(0.4 to 8, 0.6 to 5, 0.8 to 3)
 
     /**
-     * Warm-up sets for a working weight, rounded down to what the plates allow and never below the empty bar for a
-     * barbell exercise; repeats are dropped (a light working weight needs fewer).
+     * Warm-up sets for a working weight, rounded down to what the plates allow (or to the [owned] dumbbells, leaving
+     * out a share none fits) and never below the empty bar for a barbell exercise; repeats are dropped (a light
+     * working weight needs fewer).
      */
-    fun sets(working: Double, step: Double, minimum: Double): List<Pair<Double, Int>> =
-        PLAN.map { (share, reps) -> maxOf(minimum, floor(working * share / step) * step) to reps }
+    fun sets(working: Double, step: Double, minimum: Double, owned: List<Double> = emptyList()): List<Pair<Double, Int>> =
+        PLAN.mapNotNull { (share, reps) ->
+            val kg = if (owned.isEmpty()) maxOf(minimum, floor(working * share / step) * step) else owned.filter { it <= working * share + 1e-9 }.maxOrNull()
+            kg?.let { it to reps }
+        }
             .filter { it.first < working }
             .distinctBy { it.first }
 }
@@ -186,7 +196,7 @@ class WorkoutLog(private val log: Log, private val io: kotlinx.coroutines.Corout
     /** The progression's suggestion for [p] from the finished workouts other than [workout]. */
     suspend fun suggestion(p: PlanExercise, settings: TrainingSettings, equipment: String?, workout: Long): Suggestion? = kotlinx.coroutines.withContext(io) {
         val sessions = log.historyOf(p.ref).filter { !it.warmup && it.workout != workout }.groupBy { it.workout }.values.toList()
-        Progression.suggest(p, sessions, Progression.step(equipment, settings))
+        Progression.suggest(p, sessions, equipment, settings)
     }
 
     /** Adds [e] at the end: last time's working sets as they were (not done), or three empty sets. */
@@ -206,10 +216,10 @@ class WorkoutLog(private val log: Log, private val io: kotlinx.coroutines.Corout
     }
 
     /** Warm-ups before the exercise's first working set, from its weight. False if there's no weight to go by. */
-    suspend fun addWarmUps(workout: Long, pos: Int, step: Double, minimum: Double): Boolean = kotlinx.coroutines.withContext(io) {
+    suspend fun addWarmUps(workout: Long, pos: Int, step: Double, minimum: Double, owned: List<Double> = emptyList()): Boolean = kotlinx.coroutines.withContext(io) {
         val mine = log.setsOf(workout).filter { it.pos == pos }
         val working = mine.firstOrNull { !it.warmup }?.kg ?: return@withContext false
-        val plan = WarmUps.sets(working, step, minimum)
+        val plan = WarmUps.sets(working, step, minimum, owned)
         if (plan.isEmpty()) return@withContext false
         val first = mine.first()
         val warm = plan.mapIndexed { i, (kg, reps) -> first.copy(id = 0, n = i, kg = kg, reps = reps, rir = null, warmup = true, done = false) }

@@ -47,13 +47,13 @@ data class Found(val data: Snapshot, val savedAt: Long, val folderName: String)
  * 3 (0.4), 4 (0.5) and 5 (0.6, 0.7) too. Progress photos are files beside it, in a "photos" folder.
  */
 object BackupFormat {
-    private const val FORMAT = 7
+    private const val FORMAT = 8
 
     fun encode(s: Snapshot): String = JSONObject()
         .put("app", "vigore").put("format", FORMAT)
         .put("coach", CoachFormat.encode(s.coach))
         .put("entries", JSONArray(s.entries.map {
-            JSONArray(listOf(it.id, it.day, it.minute, it.name, it.food, it.grams, it.unit, it.per100.encode(), it.portion ?: NULL, it.portionGrams ?: NULL, it.parts ?: NULL))
+            JSONArray(listOf(it.id, it.day, it.minute, it.name, it.food, it.grams, it.unit, it.per100.encode(), it.portion ?: NULL, it.portionGrams ?: NULL, it.parts ?: NULL, it.meal ?: NULL))
         }))
         .put("foods", JSONArray(s.foods.map { JSONArray(listOf(it.id, it.name, it.unit, it.serving ?: NULL, it.per100.encode(), it.barcode ?: NULL)) }))
         .put("weighIns", JSONArray(s.weighIns.map { JSONArray(listOf(it.day, it.kg)) }))
@@ -85,8 +85,10 @@ object BackupFormat {
             strings("profile")?.let { requireNotNull(Profile.from(it)) }, strings("targets")?.let { requireNotNull(Targets.from(it)) },
         )
         val entries = rows("entries").map { r ->
-            Entry(r.getLong(0), r.getInt(1), r.getInt(2), r.getString(3), r.getString(4), r.getDouble(5), r.getString(6), nutrients(r.getString(7)), r.stringOrNull(8), r.doubleOrNull(9), r.stringOrNull(10))
+            // The meal name came in format 8.
+            Entry(r.getLong(0), r.getInt(1), r.getInt(2), r.getString(3), r.getString(4), r.getDouble(5), r.getString(6), nutrients(r.getString(7)), r.stringOrNull(8), r.doubleOrNull(9), r.stringOrNull(10), if (format < 8) null else r.stringOrNull(11))
                 .also {
+                    require(it.meal == null || it.meal.length in 1..MEAL)
                     require(it.id > 0 && it.day in DAYS && it.minute in 0..1439 && it.name.length in 1..NAME && it.food.length in 1..NAME && it.grams > 0 && it.grams <= Nutrients.MAX && it.unit in UNITS)
                     require(Recipes.checkPortion(it.portion, it.portionGrams) && (it.parts == null || Recipes.decodeParts(it.parts) != null))
                 }
@@ -152,6 +154,7 @@ object BackupFormat {
     const val KG_MAX = 1000.0 // a set's weight
     const val REPS_MAX = 1000
     const val NOTES = 2000
+    const val MEAL = 40 // a meal name
     val UNITS = setOf("g", "ml")
     const val NAME = 200
 }

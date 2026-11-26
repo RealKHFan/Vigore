@@ -30,50 +30,51 @@ import androidx.room.Room
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.realkhfan.vigore.data.Activity
-import io.github.realkhfan.vigore.data.Coach
-import io.github.realkhfan.vigore.data.weekday
-import io.github.realkhfan.vigore.data.Program
-import io.github.realkhfan.vigore.data.Phase
-import io.github.realkhfan.vigore.data.CoachData
+import io.github.realkhfan.vigore.data.AiItem
 import io.github.realkhfan.vigore.data.CheckIn
+import io.github.realkhfan.vigore.data.Coach
+import io.github.realkhfan.vigore.data.CoachData
 import io.github.realkhfan.vigore.data.CoachStore
 import io.github.realkhfan.vigore.data.CustomFood
 import io.github.realkhfan.vigore.data.DietStyle
 import io.github.realkhfan.vigore.data.Entry
+import io.github.realkhfan.vigore.data.Exercises
 import io.github.realkhfan.vigore.data.Favourite
 import io.github.realkhfan.vigore.data.Foods
+import io.github.realkhfan.vigore.data.Gear
 import io.github.realkhfan.vigore.data.Goal
 import io.github.realkhfan.vigore.data.Hit
+import io.github.realkhfan.vigore.data.IncompleteDay
 import io.github.realkhfan.vigore.data.Lookup
 import io.github.realkhfan.vigore.data.Macros
-import io.github.realkhfan.vigore.data.Nutrient
-import io.github.realkhfan.vigore.data.Nutrients
-import io.github.realkhfan.vigore.data.IncompleteDay
 import io.github.realkhfan.vigore.data.Measure
 import io.github.realkhfan.vigore.data.Measurement
+import io.github.realkhfan.vigore.data.Nutrient
+import io.github.realkhfan.vigore.data.Nutrients
+import io.github.realkhfan.vigore.data.Pairing
+import io.github.realkhfan.vigore.data.Phase
 import io.github.realkhfan.vigore.data.Photo
 import io.github.realkhfan.vigore.data.Photos
 import io.github.realkhfan.vigore.data.Pose
-import io.github.realkhfan.vigore.data.AiItem
-import io.github.realkhfan.vigore.data.Pairing
-import io.github.realkhfan.vigore.data.Reminders
-import io.github.realkhfan.vigore.data.StepDay
-import io.github.realkhfan.vigore.data.WaterDay
 import io.github.realkhfan.vigore.data.Product
 import io.github.realkhfan.vigore.data.Profile
+import io.github.realkhfan.vigore.data.Program
+import io.github.realkhfan.vigore.data.Programs
 import io.github.realkhfan.vigore.data.ProteinLevel
 import io.github.realkhfan.vigore.data.Recipe
 import io.github.realkhfan.vigore.data.Recipes
+import io.github.realkhfan.vigore.data.Reminders
 import io.github.realkhfan.vigore.data.Sex
-import io.github.realkhfan.vigore.data.Store
-import io.github.realkhfan.vigore.data.VigoreDb
-import io.github.realkhfan.vigore.data.WeighIn
-import io.github.realkhfan.vigore.data.Exercises
-import io.github.realkhfan.vigore.data.Gear
-import io.github.realkhfan.vigore.data.Programs
 import io.github.realkhfan.vigore.data.Split
+import io.github.realkhfan.vigore.data.StepDay
+import io.github.realkhfan.vigore.data.Store
+import io.github.realkhfan.vigore.data.TrainingSettings
+import io.github.realkhfan.vigore.data.VigoreDb
+import io.github.realkhfan.vigore.data.WaterDay
+import io.github.realkhfan.vigore.data.WeighIn
 import io.github.realkhfan.vigore.data.Workout
 import io.github.realkhfan.vigore.data.WorkoutSet
+import io.github.realkhfan.vigore.data.weekday
 import io.github.realkhfan.vigore.RestTimer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -123,8 +124,8 @@ class ScreensTest {
 
     private val oats = food(348.0, 13.2, 6.7, 53.3)
     private val entries = listOf(
-        Entry(1, today, 7 * 60 + 15, "Hafer Flocken", "bls:C133000", 80.0, "g", oats),
-        Entry(2, today, 7 * 60 + 15, "Vollmilch frisch, 3,5 % Fett, pasteurisiert", "bls:M111300", 250.0, "ml", food(62.0, 3.6, 3.5, 4.0), "glass", 250.0),
+        Entry(1, today, 7 * 60 + 15, "Hafer Flocken", "bls:C133000", 80.0, "g", oats, meal = "Breakfast"),
+        Entry(2, today, 7 * 60 + 15, "Vollmilch frisch, 3,5 % Fett, pasteurisiert", "bls:M111300", 250.0, "ml", food(62.0, 3.6, 3.5, 4.0), "glass", 250.0, meal = "Breakfast"),
         Entry(3, today, 10 * 60, "Protein shake", "custom:1", 330.0, "ml", food(61.0, 9.0, 1.2, 3.3), "serving", 330.0),
         Entry(4, today, 13 * 60 + 30, "Chicken, broilers or fryers, breast, meat only, cooked, roasted", "usda:171477", 180.0, "g", food(165.0, 31.0, 3.6, 0.0)),
         Entry(5, today, 13 * 60 + 30, "Reis parboiled, gegart", "bls:X", 220.0, "g", food(118.0, 2.6, 0.4, 25.9)),
@@ -198,7 +199,42 @@ class ScreensTest {
 
     @Composable private fun add(tab: AddTab = AddTab.SEARCH) = AddScreen(
         store, today, 13 * 60 + 40, {}, entries.filter { it.day == today }.total().kcal, targets.first().kcal, tab, {}, { _, _ -> }, {}, {}, {}, {},
+        targets = targets.first(),
     )
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun usdaRow() {
+        seed()
+        store.usda.save("my-key")
+        shot("66-usda-row") { add() }
+        compose.onNode(hasSetTextAction()).performTextInput("takis fuego")
+        compose.waitUntilAtLeastOneExists(hasText("Search USDA online", substring = true), 5_000)
+        again("66-usda-row")
+    }
+
+    @Test fun usdaKey() = shot("67-usda-key") { UsdaScreen(store) {} }
+
+    @Test fun ideas() {
+        seed()
+        store.coach.save(coachData.copy(leaveOut = setOf(io.github.realkhfan.vigore.data.LeaveOut.PORK)))
+        shot("64-ideas") { add(AddTab.IDEAS) }
+        waitFor("Add to tray")
+        again("64-ideas")
+        compose.onAllNodesWithText("Add to tray")[0].performClick()
+        settle()
+        again("65-ideas-tray")
+    }
+
+    @Test fun ideaDetail() {
+        seed()
+        shot("69-idea-detail") { add(AddTab.IDEAS) }
+        waitFor("Add to tray")
+        compose.onAllNodesWithText("tap for how to make it", substring = true)[0].performClick()
+        waitFor("How to make it")
+        again("69-idea-detail")
+        compose.onNodeWithContentDescription("Back to ideas").performClick()
+        waitFor("Leave out")
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test fun addSearch() {
@@ -255,7 +291,9 @@ class ScreensTest {
     @Test fun strategy() {
         seed()
         val state = runBlocking { store.coachState(today) }
-        shot("11-strategy") { StrategyTab(coachData, state, today, {}, {}) }
+        shot("11-strategy") { StrategyTab(coachData.copy(phases = listOf(Phase(today - 90, Goal.GAIN, 0.25, 78.0)) + coachData.phases), state, today, {}) {} }
+        compose.onNodeWithText("Reopen previous goal").performScrollTo().performClick()
+        dialogShot("68-strategy-reopen")
     }
 
     /** Five weeks of eating and daily weigh-ins drifting down, so the energy chart and trend have something to show. */
@@ -433,6 +471,20 @@ class ScreensTest {
         again("48-ai-review-end")
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun aiSaveMeal() {
+        val id = seedAiQueue()
+        shot("73-ai-save-meal") { AiReviewScreen(store, id, today) {} }
+        waitFor("Together")
+        compose.onNodeWithText("Save as meal").performScrollTo().performClick()
+        dialogShot("73-ai-save-meal")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Log meal"), 5_000)
+        compose.onNodeWithText("Log meal").performScrollTo()
+        settle()
+        again("74-ai-meal-saved")
+    }
+
     @Test fun bridge() = shot("49-bridge") { BridgeScreen(store.ai.settings) {} }
 
     @Test fun bridgePaired() {
@@ -548,6 +600,46 @@ class ScreensTest {
     }
 
     @Test fun planNew() = shot("58-plan-new") { PlanScreen(store, { _, _ -> }, {}) }
+
+    @Test fun planNewHome() {
+        shot("70-plan-new-home") { PlanScreen(store, { _, _ -> }, {}) }
+        compose.onNodeWithText("Home: bars, rings, light dumbbells").performClick()
+        settle()
+        again("70-plan-new-home")
+    }
+
+    @Test fun dumbbells() {
+        store.coach.save(coachData.copy(training = TrainingSettings(dumbbells = listOf(2.0, 7.5))))
+        shot("71-dumbbells") { PlatesScreen(store.coach) {} }
+        compose.onNodeWithText("Your dumbbells").performScrollTo()
+        settle()
+        again("71-dumbbells")
+    }
+
+    /** RKF's home: a full-body plan with 2 and 7.5 kg dumbbells; last time the split squats with 7.5 kg reached the top. */
+    @Test fun workoutHome() {
+        store.coach.save(coachData.copy(training = TrainingSettings(dumbbells = listOf(2.0, 7.5))))
+        val home = Programs.make(Split.FULL_BODY_3, Gear.HOME, setOf(1, 3, 5), store.library)
+        store.savePlan(home)
+        val a = home.days[0]
+        runBlocking {
+            val start = noon - 2 * 86_400_000L
+            val w = db.log().insert(Workout(day = today - 2, start = start, end = start + 50 * 60_000L, planDay = home.days[2].id))
+            db.log().insertSets(
+                listOf(Triple(a.exercises[0], 7.5, 15), Triple(a.exercises[1], null, 9), Triple(a.exercises[2], null, 15)).flatMapIndexed { pos, (e, kg, reps) ->
+                    List(3) { n -> WorkoutSet(workout = w, exercise = e.ref, name = e.name, pos = pos, n = n, kg = kg, reps = reps, rir = 2, done = true) }
+                },
+            )
+        }
+        val w = runBlocking { store.startPlanned(today, System.currentTimeMillis() - 6 * 60_000L, a) }
+        compose.mainClock.autoAdvance = false
+        shot("72-workout-home") { WorkoutScreen(store, w, today, {}, {}, {}, {}) }
+        repeat(10) {
+            compose.mainClock.advanceTimeBy(100)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        }
+        again("72-workout-home")
+    }
 
     @Test fun plan() {
         store.coach.save(coachData.copy(profile = coachData.profile!!.copy(trainingDays = true)))
@@ -684,7 +776,7 @@ class ScreensTest {
             store.coach.save(coachData)
             entries.filter { it.day == today }.forEach { db.log().save(it) }
         }
-        shot("19-app-large-font", fontScale = 2f) { VigoreApp(store, "1.0.0", 0) }
+        shot("19-app-large-font", fontScale = 2f) { VigoreApp(store, "1.1.0", 0) }
         // The list starts an hour before the real time now, so wait for the totals rather than a meal.
         compose.waitUntilAtLeastOneExists(hasText("of ${whole(targets.first().kcal.toDouble())}"), 5_000)
         again("19-app-large-font")

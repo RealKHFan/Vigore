@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.AlertDialog
@@ -44,6 +46,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +88,7 @@ import io.github.realkhfan.vigore.data.MuscleGroup
 import io.github.realkhfan.vigore.data.PlanExercise
 import io.github.realkhfan.vigore.data.weekday
 import io.github.realkhfan.vigore.data.Plates
+import io.github.realkhfan.vigore.data.Progression
 import io.github.realkhfan.vigore.data.Store
 import io.github.realkhfan.vigore.data.TrainingSettings
 import io.github.realkhfan.vigore.data.Workout
@@ -426,8 +430,11 @@ private fun ExerciseCard(store: Store, workout: Long, pos: Int, sets: List<Worko
                         DropdownMenuItem(text = { Text("Add warm-up sets") }, onClick = {
                             menu = false
                             scope.launch {
-                                val barbell = store.exercise(first.exercise)?.equipment == "barbell"
-                                if (!store.training.addWarmUps(workout, pos, settings.step, if (barbell) settings.bar else 0.0)) message = "Enter the first working set's weight first."
+                                val equipment = store.exercise(first.exercise)?.equipment
+                                val owned = Progression.owned(equipment, settings)
+                                if (!store.training.addWarmUps(workout, pos, settings.step, if (equipment == "barbell") settings.bar else 0.0, owned)) {
+                                    message = if (sets.firstOrNull { !it.warmup }?.kg == null) "Enter the first working set's weight first." else "Nothing lighter to warm up with."
+                                }
                             }
                         })
                         DropdownMenuItem(text = { Text("Rest ${mmss(settings.restFor(first.exercise, false).toLong())}") }, onClick = { menu = false; resting = true })
@@ -654,6 +661,29 @@ fun PlatesScreen(coach: CoachStore, onClose: () -> Unit) {
                 NumberField(machines, { v -> machines = v; parseNumber(v, TrainingSettings.STEPS)?.let { save(t.copy(machineStep = it)) } }, "Machines, cables", Modifier.weight(1f), "kg", error = parseNumber(machines, TrainingSettings.STEPS) == null)
             }
             MutedText("How much the plan adds when you've reached the top of the rep range.")
+        }
+        StatSection("Your dumbbells") {
+            var adding by rememberSaveable { mutableStateOf("") }
+            val kg = parseNumber(adding, TrainingSettings.DUMBBELL)
+            if (t.dumbbells.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                t.dumbbells.forEach { d ->
+                    InputChip(
+                        true, { save(t.copy(dumbbells = t.dumbbells - d)) }, label = { Text("${kgText(d)} kg") },
+                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove ${kgText(d)} kg", Modifier.size(18.dp)) },
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(adding, { adding = it }, "Dumbbell", Modifier.weight(1f), "kg", error = adding.isNotBlank() && kg == null)
+                FilledTonalButton(
+                    onClick = { kg?.let { save(t.copy(dumbbells = (t.dumbbells + it).distinct().sorted())); adding = "" } },
+                    enabled = kg != null && t.dumbbells.size < TrainingSettings.DUMBBELLS,
+                ) { Text("Add") }
+            }
+            MutedText(
+                if (t.dumbbells.isEmpty()) "For fixed dumbbells: add the weights you have, and the plan and warm-ups only use those. Without any, dumbbells go up in the load step above."
+                else "The plan and warm-ups only use these, also for added weight on pull-ups, dips and ring exercises. When there's no heavier one, it tells you how to make the exercise harder.",
+            )
         }
         StatSection("Rest") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

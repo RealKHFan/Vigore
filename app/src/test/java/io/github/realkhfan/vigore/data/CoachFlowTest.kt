@@ -66,6 +66,21 @@ class CoachFlowTest {
         assertEquals(1.03, store.coachState(today).expenditure / before, 0.002)
     }
 
+    @Test fun thePreviousGoalCanBeReopened() = runBlocking {
+        store.setUp(man, today - 30, store.coachState(today - 30))
+        assertNull(store.coach.data.previousGoal())
+        store.setUp(man.copy(goal = Goal.MAINTAIN, rate = 0.0, goalWeight = 78.0), today - 10, store.coachState(today - 10))
+        assertEquals(Phase(today - 30, Goal.LOSE, 0.5, 80.0), store.coach.data.previousGoal())
+        store.reopenGoal(today, store.coachState(today))
+        val d = store.coach.data
+        assertEquals(Goal.LOSE, d.profile!!.goal)
+        assertEquals(0.5, d.profile!!.rate, 0.0)
+        assertEquals(listOf(today - 30, today - 10, today), d.phases.map { it.start })
+        assertEquals(today, d.since)
+        // Now the maintenance goal is the previous one.
+        assertEquals(Goal.MAINTAIN, d.previousGoal()!!.goal)
+    }
+
     @Test fun aCheckInRecordsItselfAndOnlyAcceptChangesTheTargets() = runBlocking {
         store.setUp(man, today - 7, store.coachState(today - 7))
         for (d in today - 7..today) log.save(WeighIn(d, 80.0 - (d - today + 7) * 0.05))

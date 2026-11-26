@@ -21,6 +21,9 @@ class TrainingTest {
         assertEquals(listOf(20.0 to 8, 27.5 to 3), WarmUps.sets(35.0, 2.5, 20.0)) // the empty bar at least, no repeats
         assertEquals(emptyList<Pair<Double, Int>>(), WarmUps.sets(20.0, 2.5, 20.0)) // nothing lighter than the bar
         assertEquals(listOf(4.0 to 8, 6.0 to 5, 8.0 to 3), WarmUps.sets(10.0, 1.0, 0.0)) // dumbbells, no bar
+        assertEquals(listOf(2.0 to 8), WarmUps.sets(7.5, 2.0, 0.0, listOf(2.0, 7.5))) // only dumbbells you have
+        assertEquals(listOf(2.0 to 8, 5.0 to 5, 7.5 to 3), WarmUps.sets(10.0, 2.0, 0.0, listOf(2.0, 5.0, 7.5, 10.0)))
+        assertEquals(emptyList<Pair<Double, Int>>(), WarmUps.sets(2.0, 2.0, 0.0, listOf(2.0, 7.5))) // nothing lighter
     }
 
     private val library = listOf(

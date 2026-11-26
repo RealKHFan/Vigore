@@ -112,6 +112,7 @@ fun MoreTab(
     onBridge: () -> Unit,
     onImport: () -> Unit,
     onSources: () -> Unit,
+    onUsda: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("More", style = MaterialTheme.typography.headlineSmall)
@@ -126,6 +127,8 @@ fun MoreTab(
             Link("Reminders", onReminders)
             HorizontalDivider()
             Link("AI bridge", onBridge)
+            HorizontalDivider()
+            Link("USDA online search", onUsda)
             HorizontalDivider()
             Link("Import a food or recipe", onImport)
             HorizontalDivider()
@@ -161,7 +164,7 @@ fun SourcesScreen(onClose: () -> Unit) {
                 Muted("Changed by Vigore: copper, manganese and vitamin B6 converted to mg; 37 of the 138 nutrients kept.")
             }
             Section("USDA FoodData Central") {
-                Text("U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: SR Legacy (2018) and Foundation Foods (October 2026). Public domain (CC0). Source: fdc.nal.usda.gov")
+                Text("U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: SR Legacy (2018) and Foundation Foods (October 2026) built in; Branded Foods and FNDDS through the online search with your key. Public domain (CC0). Source: fdc.nal.usda.gov")
                 Muted("Changed by Vigore: carbohydrate is counted without fibre, as on EU labels; omega-3 and omega-6 are summed from the single fatty acids.")
             }
             Section("Open Food Facts") {

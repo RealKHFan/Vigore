@@ -10,6 +10,7 @@ A free, open-source nutrition coach and strength log for Android, made on Graphe
 <p>
 <img src="docs/screenshots/food.png" width="200" alt="Food timeline">
 <img src="docs/screenshots/add.png" width="200" alt="Adding food">
+<img src="docs/screenshots/idea.png" width="200" alt="A meal idea and how to make it">
 <img src="docs/screenshots/nutrients.png" width="200" alt="Nutrients against D-A-CH values">
 <img src="docs/screenshots/energy.png" width="200" alt="Expenditure and energy balance">
 <img src="docs/screenshots/check-in.png" width="200" alt="Weekly check-in">
@@ -21,15 +22,22 @@ A free, open-source nutrition coach and strength log for Android, made on Graphe
 ## What it does
 **Food.** A timeline per day with totals against your targets (a gentle amber hint above 10 % over, never red). Search
 about 15,000 foods offline in German or English, scan barcodes, search Open Food Facts by name when you ask for it,
-or read a nutrition label with the camera, on the phone. Favourites, the foods you usually eat around this time, a
-tray to log several foods at once, your own units ("1 egg = 60 g"), logging by calories or a macro, recipes, copying
-to other days, and sharing foods and recipes as files. A day you didn't log fully can be marked incomplete.
+or read a nutrition label with the camera, on the phone. With your own free api.data.gov key, a search that finds
+nothing on the phone can also ask USDA online for US branded foods. Favourites, the foods you usually eat around this
+time, a tray to log several foods at once, meal names, your own units ("1 egg = 60 g"), logging by calories or a
+macro, recipes, copying to other days, and sharing foods and recipes as files. A day you didn't log fully can be
+marked incomplete.
+
+**Meal ideas.** About 40 everyday dishes for breakfast, lunch, dinner and snacks, sized to that meal's share of your
+day's targets and sorted by how close they come to its protein, fat and carbs. Tap one to see the ingredients at that
+size, the time it takes and how to make it, step by step. Leave out pork, meat and fish, or all animal foods; one tap
+puts a dish's foods in the tray to adjust and log.
 
 **Coach.** One small Kalman filter estimates your expenditure and trend weight from your log and weigh-ins, a few a
 week are enough. Once a week, on your check-in day, Vigore proposes new targets that you accept or keep. Programs
 are Coached (balanced, low fat, low carb, keto or no carb; higher-calorie days, also on your training days; a calorie
 floor) or Collaborative (your protein, carb–fat split and days; Vigore sets the week's calories). Goals are losing,
-maintaining or gaining at a rate you choose.
+maintaining or gaining at a rate you choose, and an earlier goal can be reopened.
 
 **Stats.** Expenditure and energy balance over 7, 30 and 90 days, nutrients against the D-A-CH reference values with
 the foods that supplied each one, weight trend with its weekly rate and a forecast, a consistency calendar, body
@@ -37,15 +45,19 @@ measurements, and progress photos that stay inside Vigore.
 
 **Training.** A library of 739 exercises plus your own. Log weight, reps and reps in reserve, with last time's sets as
 hints, warm-up sets, a rest timer that also signals with the screen off, and a plate calculator. Vigore makes a
-workout plan from your days a week (2, 3, 4 or 6) and equipment, which you can change completely, and fills in the
-weight and reps to aim for: more weight once every set reaches the top of the range with reps to spare, otherwise
-one more rep. Strength stats show hard sets per muscle, records and estimated one-rep maxes.
+workout plan from your days a week (2, 3, 4 or 6) and equipment (a gym, dumbbells and a bench, or a home with a
+pull-up bar, dip bars, rings and light dumbbells), which you can change completely, and fills in the weight and reps
+to aim for: more weight once every set reaches the top of the range with reps to spare, otherwise one more rep. With
+fixed dumbbells it only uses the ones you have, and where the weight can't go up it tells you how to make the
+exercise harder. Strength stats show hard sets per muscle, records and estimated one-rep maxes.
 
 **Daily extras.** Water against a goal, a step counter on the phone's own sensor (steps never add calories; they let
 the estimate follow a change sooner), and optional reminders to log food, weigh in and check in.
 
 **AI food photos (optional).** Take or pick a photo of a meal; your own AI at home names the foods and estimates grams
 through the [Pi bridge](#pi-bridge), and you check everything before it's logged. Nutrients never come from the AI.
+For meal prep, save what the AI found as a named meal (whole batch or one box) and log it again from Library or
+search on the next days; the photo itself is still deleted.
 While the AI computer is off, photos wait on the phone.
 
 Vigore is not a medical device. Its numbers are estimates.
@@ -66,8 +78,9 @@ Everything is optional except the app itself; each feature asks when you first u
 - **Camera:** barcodes and label photos (read in memory, not kept), progress photos (kept only inside Vigore and its
   backup folder, without location or camera data) and AI food photos.
 - **Network:** Open Food Facts lookups by barcode, and searches by name when you tap "Search Open Food Facts" (they
-  see the barcode or the words and your IP); AI food photos, only to your own bridge, which you pair by its
-  certificate's fingerprint.
+  see the barcode or the words and your IP); the USDA online search when you tap it (USDA sees the words, your key
+  and your IP; the key stays on the phone, not in the backup); AI food photos, only to your own bridge, which you
+  pair by its certificate's fingerprint.
 - **Physical activity** and a quiet ongoing notification, only if you turn on step counting: Android sends no sensor
   data to apps in the background otherwise.
 - **Notifications:** reminders, the step count, a quiet notification during a workout and the end of a rest.
@@ -85,8 +98,8 @@ CameraX, zxing-cpp (barcodes) and [Tesseract](https://github.com/tesseract-ocr/t
 ## Data sources and licences
 - **[BLS 4.0](https://blsdb.de)** (Bundeslebensmittelschlüssel), Max Rubner-Institut, CC BY 4.0: about 7,100 German
   foods.
-- **[USDA FoodData Central](https://fdc.nal.usda.gov)**, SR Legacy and Foundation Foods, public domain (CC0): about 8,200
-  foods.
+- **[USDA FoodData Central](https://fdc.nal.usda.gov)**, public domain (CC0): SR Legacy and Foundation Foods built in
+  (about 8,200 foods), Branded Foods and FNDDS through the online search.
 - **[Open Food Facts](https://openfoodfacts.org)**, ODbL: packaged products when you scan, search or open them.
   Contains information from Open Food Facts, made available under the ODbL.
 - **[free-exercise-db](https://github.com/yuhonas/free-exercise-db)**, public domain (the Unlicense): the exercises

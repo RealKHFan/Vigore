@@ -66,6 +66,9 @@ fun dayText(day: Int, today: Int): String = when (day - today) {
     else -> LocalDate.ofEpochDay(day.toLong()).let { if (it.year == LocalDate.ofEpochDay(today.toLong()).year) dayFormat.format(it) else longDayFormat.format(it) }
 }
 
+/** [dayText] inside a sentence: "today", but "Fri 28 Aug" keeps its capital. */
+fun dayInText(day: Int, today: Int): String = dayText(day, today).let { if (day - today in -1..1) it.lowercase() else it }
+
 /** More than 10 % over a target gets the amber tint; protein never does, going over is fine. */
 fun isOver(eaten: Double, target: Double) = target > 0 && eaten > target * 1.1
 
@@ -104,9 +107,9 @@ private fun Total(label: String, eaten: Double, target: Int?, unit: String, colo
 }
 
 @Composable
-fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, suffix: String? = null, error: Boolean = false, whole: Boolean = false) {
+fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, suffix: String? = null, error: Boolean = false, whole: Boolean = false, enabled: Boolean = true) {
     OutlinedTextField(
-        value, onChange, label = { Text(label) }, singleLine = true, isError = error, modifier = modifier,
+        value, onChange, label = { Text(label) }, singleLine = true, isError = error, modifier = modifier, enabled = enabled,
         suffix = suffix?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal),
     )

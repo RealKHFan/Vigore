@@ -110,7 +110,7 @@ fun BodyCard(measurements: List<Measurement>, tracked: Set<Measure>, photos: Lis
                 }
             }
         }
-        photos.maxOfOrNull { it.day }?.let { MutedText("Last photos ${dayText(it, today).replaceFirstChar { c -> c.lowercase() }}") }
+        photos.maxOfOrNull { it.day }?.let { MutedText("Last photos ${dayInText(it, today)}") }
     }
 }
 

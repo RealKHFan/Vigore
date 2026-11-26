@@ -93,7 +93,7 @@ object OpenFoodFacts {
     }
 
     /** "Skyr (Arla)"; a name that already starts with the brand ("Coca-Cola Original") keeps it once. */
-    private fun fullName(name: String, brand: String) =
+    fun fullName(name: String, brand: String) =
         if (brand.isEmpty() || name.contains(brand.split(' ').first(), ignoreCase = true)) name else "$name ($brand)".take(BackupFormat.NAME)
 
     /** Turns an API answer into a product. Values per 100 g (per 100 ml for drinks); carbs as the label gives them. */

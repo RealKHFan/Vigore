@@ -77,16 +77,21 @@ import io.github.realkhfan.vigore.data.Macros
 import io.github.realkhfan.vigore.data.Nutrients
 import io.github.realkhfan.vigore.data.Portion
 import io.github.realkhfan.vigore.data.Recipe
-import io.github.realkhfan.vigore.data.Recipes
 import io.github.realkhfan.vigore.data.Scan
 import io.github.realkhfan.vigore.data.Source
 import io.github.realkhfan.vigore.data.Store
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import io.github.realkhfan.vigore.data.Targets
+import io.github.realkhfan.vigore.data.Meal
 import io.github.realkhfan.vigore.data.Suggestions
 import io.github.realkhfan.vigore.data.TrayItem
+import io.github.realkhfan.vigore.data.UsdaSearch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class AddTab(val label: String) { SCAN("Scan"), SEARCH("Search"), AI("AI"), QUICK("Quick add"), LIBRARY("Library") }
+enum class AddTab(val label: String) { SCAN("Scan"), SEARCH("Search"), IDEAS("Ideas"), AI("AI"), QUICK("Quick add"), LIBRARY("Library") }
 
 private val TraySaver = Saver<List<TrayItem>, String>({ TrayItem.encode(it) }, { TrayItem.decode(it) })
 
@@ -133,6 +138,7 @@ fun AddScreen(
     onBridge: () -> Unit = {},
     onAiReview: (Long) -> Unit = {},
     onAiQueue: () -> Unit = {},
+    targets: Targets? = null,
 ) {
     val context = LocalContext.current
     val log = store.log
@@ -148,6 +154,9 @@ fun AddScreen(
     var pickTime by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var mealName by rememberSaveable { mutableStateOf<String?>(null) } // the meal the logged foods get, if any
+    var mealMenu by remember { mutableStateOf(false) }
+    var namingMeal by remember { mutableStateOf(false) }
     var scan by remember { mutableStateOf<ScanState>(ScanState.Ready) }
     var lastCode by remember { mutableStateOf("" to 0L) }
 
@@ -190,6 +199,14 @@ fun AddScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = ::close) { Icon(Icons.Default.Close, contentDescription = "Close") }
                 TextButton(onClick = { pickTime = true }) { Text(timeText(minute), style = MaterialTheme.typography.titleMedium) }
+                Box {
+                    TextButton(onClick = { mealMenu = true }) { Text(mealName ?: "Meal name", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    DropdownMenu(mealMenu, { mealMenu = false }) {
+                        Meal.entries.forEach { m -> DropdownMenuItem(text = { Text(m.label) }, onClick = { mealMenu = false; mealName = m.label }) }
+                        DropdownMenuItem(text = { Text("Other name…") }, onClick = { mealMenu = false; namingMeal = true })
+                        if (mealName != null) DropdownMenuItem(text = { Text("No name") }, onClick = { mealMenu = false; mealName = null })
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 val withTray = dayKcal + tray.sumOf { Macros.of(it.item.per100.forAmount(it.grams)).kcal }
                 Text(
@@ -207,9 +224,13 @@ fun AddScreen(
                 when (AddTab.entries[tab]) {
                     AddTab.SCAN -> ScanCamera(active = scan == ScanState.Ready && open == null, onCode = ::onCode)
                     AddTab.SEARCH -> SearchPanel(store, day, minute, favourites, onOpen = { open = it }, onAdd = ::add) { if (scan == ScanState.Ready) lookUp(it, fromSearch = true) }
+                    AddTab.IDEAS -> IdeasTab(store, minute, mealName, targets) { meal, idea ->
+                        tray = tray + idea.parts
+                        if (mealName == null) mealName = meal.label
+                    }
                     AddTab.AI -> AiTab(store, day, minute, onBridge, onAiReview, onAiQueue)
                     AddTab.QUICK -> QuickTab { name, m ->
-                        scope.launch { log.save(Entry.quick(day, minute, name, m)) }
+                        scope.launch { log.save(Entry.quick(day, minute, name, m).copy(meal = mealName)) }
                         say("Logged ${whole(m.kcal)} kcal")
                     }
                     AddTab.LIBRARY -> LibraryTab(recipes, foods, { open = TrayItem.of(it) }, onEditRecipe, onNewRecipe, onEditFood) { onNewFood(null, null) }
@@ -224,7 +245,7 @@ fun AddScreen(
                 onSaveRecipe = { naming = true },
             ) {
                 scope.launch {
-                    store.log(tray, day, minute)
+                    store.log(tray, day, minute, mealName)
                     tray = emptyList()
                     onClose()
                 }
@@ -290,6 +311,16 @@ fun AddScreen(
         )
     }
     if (pickTime) TimeDialog(minute, { pickTime = false }) { pickTime = false; onMinute(it) }
+    if (namingMeal) {
+        var name by remember { mutableStateOf(mealName.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { namingMeal = false },
+            title = { Text("Meal name") },
+            text = { OutlinedTextField(name, { name = it.take(BackupFormat.MEAL) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Post-workout") }) },
+            confirmButton = { TextButton(onClick = { namingMeal = false; mealName = name.trim().ifEmpty { null } }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { namingMeal = false }) { Text("Cancel") } },
+        )
+    }
     if (discard) AlertDialog(
         onDismissRequest = { discard = false },
         title = { Text("Discard the tray?") },
@@ -300,11 +331,8 @@ fun AddScreen(
     if (naming) RecipeNameDialog(tray.size, 0, { naming = false }) { name, servings ->
         naming = false
         scope.launch {
-            val id = log.saveRecipe(Recipe(0, name, servings, null, ""), tray.map { Recipes.ingredient(it.item.name, it.item.ref, it.grams, it.item.unit, it.item.per100, it.portion) })
-            val (r, ingredients) = store.recipe(id) ?: return@launch
-            val item = Recipes.item(r, ingredients)
             // "Create & add": the new recipe takes the place of its ingredients in the tray, as one serving or the whole dish.
-            tray = listOf(TrayItem(item, item.serving ?: Recipes.weight(r, ingredients), item.serving?.let { Portion(item.ref, "serving", it) }))
+            tray = listOf(store.saveRecipe(name, servings, tray))
             say("Saved recipe “$name”")
         }
     }
@@ -320,6 +348,8 @@ fun SearchPanel(store: Store, day: Int, minute: Int, favourites: Set<String>, on
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<FoodItem>?>(null) }
     var online by remember(query) { mutableStateOf<Online>(Online.Idle) }
+    var usda by remember(query) { mutableStateOf<UsdaSearch?>(null) } // null: not asked yet
+    var usdaBusy by remember(query) { mutableStateOf(false) }
     val suggestions by produceState(Suggestions(), favourites) { value = store.suggestions(day, minute) }
     LaunchedEffect(query, favourites) {
         if (query.isBlank()) { results = null; return@LaunchedEffect }
@@ -334,6 +364,16 @@ fun SearchPanel(store: Store, day: Int, minute: Int, favourites: Set<String>, on
             if (q == query) online = hits?.let { Online.Found(it) } ?: Online.Failed
         }
     }
+    fun searchUsda() {
+        val q = query
+        usdaBusy = true
+        scope.launch {
+            val r = store.searchUsda(q)
+            if (q == query) { usda = r; usdaBusy = false }
+        }
+    }
+    // A food from the online USDA search is kept on the phone once you open or add it.
+    fun keep(t: TrayItem) { scope.launch { store.keep(t.item) } }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             query, { query = it.take(80) }, singleLine = true, placeholder = { Text("Search for a food") },
@@ -366,10 +406,44 @@ fun SearchPanel(store: Store, day: Int, minute: Int, favourites: Set<String>, on
                     if (list.isNotEmpty()) item(key = "hPhone") { Heading("On your phone") }
                 }
             }
+            // Decided: the online USDA search when nothing is found on the phone, with your key.
+            if (list.isEmpty() && store.usda.key != null) when (val u = usda) {
+                is UsdaSearch.Found -> {
+                    item(key = "hUsda") { Heading("USDA online") }
+                    if (u.foods.isEmpty()) item { Hint("USDA has nothing for “$query” either.") }
+                    items(u.foods, key = { "usda:${it.ref}" }) { f -> FoodRow(f, null, onAdd = { TrayItem.of(f).let { keep(it); onAdd(it) } }) { TrayItem.of(f).let { keep(it); onOpen(it) } } }
+                }
+                else -> item(key = "usda") { UsdaRow(query, u, if (usdaBusy) null else ::searchUsda) }
+            }
             if (list.isEmpty()) item {
                 Hint("Nothing on your phone for “$query”. Try fewer or other words, " + (if (online is Online.Found) "" else "search Open Food Facts, ") + "or make it in Library → New food.")
             }
             items(list, key = { it.ref + it.name }) { item -> FoodRow(item, null, onAdd = { onAdd(TrayItem.of(item)) }) { onOpen(TrayItem.of(item)) } }
+        }
+    }
+}
+
+/** Runs the online USDA search on tap; [onClick] null while it runs, [last] a failed answer. */
+@Composable
+private fun UsdaRow(query: String, last: UsdaSearch?, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onClick == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Public, contentDescription = null)
+        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+            val failed = last != null
+            Text(
+                when {
+                    onClick == null -> "Searching USDA…"
+                    last == UsdaSearch.BadKey -> "USDA didn't accept your key. Check it in More → USDA online search."
+                    failed -> "No answer from USDA. Tap to try again."
+                    else -> "Search USDA online for “$query”"
+                },
+                style = MaterialTheme.typography.bodyLarge, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (onClick != null && !failed) Text("US branded and survey foods. Sends these words and your key to USDA.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -552,18 +626,22 @@ fun TimeDialog(minute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
 
 /** Naming a new recipe made from [count] foods; [skipped] quick adds can't go in, having no weight. */
 @Composable
-fun RecipeNameDialog(count: Int, skipped: Int, onDismiss: () -> Unit, onSave: (String, Double?) -> Unit) {
-    var name by remember { mutableStateOf("") }
+fun RecipeNameDialog(
+    count: Int, skipped: Int, onDismiss: () -> Unit, title: String = "Save as recipe", initial: String = "", hint: String? = null,
+    onSave: (String, Double?) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.take(BackupFormat.NAME)) }
     var servings by remember { mutableStateOf("") }
     val s = if (servings.isBlank()) null else parseNumber(servings, 0.0..1000.0)?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save as recipe") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "$count ${if (count == 1) "food" else "foods"} with their amounts." +
-                        if (skipped > 0) " $skipped quick ${if (skipped == 1) "add stays" else "adds stay"} out: they have no weight." else "",
+                        (if (skipped > 0) " $skipped quick ${if (skipped == 1) "add stays" else "adds stay"} out: they have no weight." else "") +
+                        (hint?.let { " $it" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(name, { name = it.take(BackupFormat.NAME) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())

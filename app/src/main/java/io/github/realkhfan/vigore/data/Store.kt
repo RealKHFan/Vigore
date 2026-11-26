@@ -80,6 +80,8 @@ class Store(
     private val io: CoroutineDispatcher = Dispatchers.IO, // screenshot tests run it in place, so results can't arrive late
     bridge: BridgeSettings = BridgeSettings(null),
     library: () -> List<Exercise> = { emptyList() },
+    val usda: UsdaSettings = UsdaSettings(null),
+    private val usdaSearch: (String, String) -> UsdaSearch = Usda::search,
 ) {
     val log = db.log()
 
@@ -188,6 +190,14 @@ class Store(
         )
     }
 
+    /** Goes back to the goal before the current one: a new phase, with targets from today's estimate as when saving the goal. */
+    fun reopenGoal(today: Int, state: CoachState) {
+        val d = coach.data
+        val p = d.profile ?: return
+        val g = d.previousGoal() ?: return
+        setUp(p.copy(goal = g.goal, rate = g.rate, goalWeight = g.goalWeight), today, state)
+    }
+
     /** The weekly check-in: [accept] takes the targets made from [state], otherwise the current ones stay. Either way it's recorded. */
     fun checkIn(today: Int, state: CoachState, accept: Boolean) {
         val d = coach.data
@@ -255,12 +265,32 @@ class Store(
         recipes.map { it to Recipes.item(it, byRecipe[it.id].orEmpty()) }
     }
 
+    /** Built-in foods by reference, for meal ideas. */
+    suspend fun builtIn(refs: Set<String>): Map<String, FoodItem> = withContext(io) { refs.mapNotNull { r -> foods.get(r)?.let { r to it } }.toMap() }
+
     suspend fun recipe(id: Long): Pair<Recipe, List<Ingredient>>? = withContext(io) {
         log.recipe(id)?.let { it to log.ingredients(id) }
     }
 
+    /** Saves [foods] as a recipe and gives it back as one tray item: a serving if it has [servings], else the whole dish. */
+    suspend fun saveRecipe(name: String, servings: Double?, foods: List<TrayItem>): TrayItem = withContext(io) {
+        val id = log.saveRecipe(Recipe(0, name, servings, null, ""), foods.map { Recipes.ingredient(it.item.name, it.item.ref, it.grams, it.item.unit, it.item.per100, it.portion) })
+        val ingredients = log.ingredients(id)
+        val item = Recipes.item(log.recipe(id)!!, ingredients)
+        TrayItem(item, item.serving ?: Recipes.weight(log.recipe(id)!!, ingredients), item.serving?.let { Portion(item.ref, "serving", it) })
+    }
+
     /** Open Food Facts products named like [query]; null if it can't be reached. Only when asked: searches are rate-limited. */
     suspend fun searchOnline(query: String): List<Hit>? = withContext(io) { searcher(query) }
+
+    /** The online USDA search with your key; [UsdaSearch.BadKey] without one. */
+    suspend fun searchUsda(query: String): UsdaSearch = withContext(io) { usda.key?.let { usdaSearch(query, it) } ?: UsdaSearch.BadKey }
+
+    /** Keeps a food from the online USDA search that you opened, so it's found again on the phone. */
+    suspend fun keep(item: FoodItem) = withContext(io) {
+        val id = item.ref.removePrefix("usda:").toLongOrNull()
+        if (item.source == Source.USDA && id != null && foods.get(item.ref) == null) log.save(UsdaFood(id, item.name, item.unit, item.serving, item.per100))
+    }
 
     /**
      * Foods for what the AI saw, best first: the German name with its preparation ("Reis gekocht"), the German name,
@@ -286,7 +316,8 @@ class Store(
         // A product you fixed shows as your own food only.
         val fixed = own.mapNotNull { it.barcode }.toSet()
         val mine = own.map { Candidate(it.ref, null, it.name, Source.MINE, it.per100, it.unit, it.serving) } +
-            log.allProducts().filter { it.code !in fixed }.map { Candidate(it.ref, null, it.name, Source.OFF, it.per100, it.unit, it.serving) }
+            log.allProducts().filter { it.code !in fixed }.map { Candidate(it.ref, null, it.name, Source.OFF, it.per100, it.unit, it.serving) } +
+            log.allUsdaFoods().map { Candidate("usda:${it.id}", null, it.name, Source.USDA, it.per100, it.unit, it.serving) }
         // Only recipes whose name matches are worth adding up.
         val recipes = log.allRecipes().filter { r -> Foods.norm(r.name).let { n -> words.all { it in n } } }.map { r ->
             Recipes.item(r, log.ingredients(r.id)).let { Candidate(it.ref, null, it.name, Source.RECIPE, it.per100, it.unit, it.serving) }
@@ -306,6 +337,7 @@ class Store(
         val recipes = log.allRecipes().associateBy { it.ref }
         suspend fun current(ref: String): FoodItem? = custom[ref]?.item() ?: recipes[ref]?.let { Recipes.item(it, log.ingredients(it.id)) }
             ?: ref.takeIf { it.startsWith("off:") }?.removePrefix("off:")?.let { code -> log.customByBarcode(code)?.item() ?: log.product(code)?.item() } // a fixed product as your copy
+            ?: ref.takeIf { it.startsWith("usda:") }?.removePrefix("usda:")?.toLongOrNull()?.let { log.usdaFood(it)?.item() } // one from the online search
         suspend fun suggestion(e: Entry): TrayItem {
             val item = current(e.food) ?: FoodItem(e.food, e.name, sourceOf(e.food), e.per100, e.unit)
             return TrayItem(item, e.grams, e.portion?.let { Portion(e.food, it, e.portionGrams!!) })
@@ -342,14 +374,17 @@ class Store(
         }
     }
 
-    /** Logs the tray at [day] and [minute]. A recipe keeps a copy of its ingredients, so it can be split up later. */
-    suspend fun log(items: List<TrayItem>, day: Int, minute: Int) = withContext(io) {
+    /**
+     * Logs the tray at [day] and [minute], named [meal] if given. A recipe keeps a copy of its ingredients, so it
+     * can be split up later.
+     */
+    suspend fun log(items: List<TrayItem>, day: Int, minute: Int, meal: String? = null) = withContext(io) {
         log.insertEntries(items.map { t ->
             val parts = t.item.ref.takeIf { it.startsWith("recipe:") }?.removePrefix("recipe:")?.toLongOrNull()
                 ?.let { id -> log.recipe(id)?.let { Recipes.parts(it, log.ingredients(id)) } }
             Entry(
                 day = day, minute = minute, name = t.item.name, food = t.item.ref, grams = t.grams, unit = t.item.unit,
-                per100 = t.item.per100, portion = t.portion?.name, portionGrams = t.portion?.grams, parts = parts,
+                per100 = t.item.per100, portion = t.portion?.name, portionGrams = t.portion?.grams, parts = parts, meal = meal,
             )
         })
     }
@@ -395,6 +430,7 @@ class Store(
             Photos(java.io.File(context.filesDir, "photos")),
             bridge = BridgeSettings(context.getSharedPreferences("bridge", Context.MODE_PRIVATE)),
             library = { context.assets.open("exercises.json").use(Exercises::read) },
+            usda = UsdaSettings(context.getSharedPreferences("usda", Context.MODE_PRIVATE)),
         )
 
         const val PRODUCT_MAX_AGE_DAYS = 30

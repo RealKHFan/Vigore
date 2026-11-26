@@ -311,6 +311,8 @@ fun AiReviewScreen(store: Store, id: Long, today: Int, onClose: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf<Int?>(null) }
     var logging by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<TrayItem?>(null) } // the saved meal, logged in place of its foods
     LaunchedEffect(photo) {
         val p = photo ?: return@LaunchedEffect
         minute = p.minute
@@ -344,18 +346,18 @@ fun AiReviewScreen(store: Store, id: Long, today: Int, onClose: () -> Unit) {
                                 (if (r.ai.preparation != "other") ", ${r.ai.preparation}" else "") + (r.ai.confidence?.let { ", ${whole(it * 100)} % sure" } ?: ""),
                             Modifier.weight(1f),
                         )
-                        IconButton(onClick = { found = rows.filterIndexed { j, _ -> j != i } }) { Icon(Icons.Outlined.Close, contentDescription = "Remove ${r.food?.name ?: r.ai.nameEn}") }
+                        IconButton(onClick = { found = rows.filterIndexed { j, _ -> j != i } }, enabled = saved == null) { Icon(Icons.Outlined.Close, contentDescription = "Remove ${r.food?.name ?: r.ai.nameEn}") }
                     }
-                    Row(Modifier.fillMaxWidth().clickable { swapping = i }.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable(enabled = saved == null) { swapping = i }.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(r.food?.name ?: "No food found: choose one", style = MaterialTheme.typography.bodyLarge, color = if (r.food == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                             r.food?.let { MutedText(it.source.label) }
                         }
-                        Text("Change", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        Text("Change", color = if (saved == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                     }
                     Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val unit = r.food?.unit ?: "g"
-                        NumberField(r.grams, { g -> found = rows.mapIndexed { j, x -> if (j == i) x.copy(grams = g) else x } }, "Amount", Modifier.weight(1f), unit, error = parseNumber(r.grams, 1.0..5000.0) == null)
+                        NumberField(r.grams, { g -> found = rows.mapIndexed { j, x -> if (j == i) x.copy(grams = g) else x } }, "Amount", Modifier.weight(1f), unit, error = parseNumber(r.grams, 1.0..5000.0) == null, enabled = saved == null)
                         val g = parseNumber(r.grams, 1.0..5000.0)
                         if (r.food != null && g != null) Macros.of(r.food.per100.times(g / 100)).let { m ->
                             Text("${whole(m.kcal)} kcal\nP ${whole(m.protein)} · F ${whole(m.fat)} · C ${whole(m.carbs)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -368,17 +370,28 @@ fun AiReviewScreen(store: Store, id: Long, today: Int, onClose: () -> Unit) {
             val total = ready.sumOf { it.item.macros.kcal * it.grams / 100 }
             Text("Together ${whole(total)} kcal", style = MaterialTheme.typography.titleMedium)
         }
+        val meal = saved
+        meal?.let { MutedText("Saved as “${it.item.name}”. Find it in Library and search next time; you can rename or change it there. “Log meal” logs ${if (it.portion != null) "one serving" else "it"} as one entry.") }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { logging = true; scope.launch { store.log(ready, day, minute!!); store.ai.remove(id); onClose() } },
-                enabled = ready.isNotEmpty() && !logging,
-            ) { Text("Log ${ready.size} ${if (ready.size == 1) "food" else "foods"}") }
+                onClick = { logging = true; scope.launch { store.log(meal?.let(::listOf) ?: ready, day, minute!!); store.ai.remove(id); onClose() } },
+                enabled = (meal != null || ready.isNotEmpty()) && !logging,
+            ) { Text(if (meal != null) "Log meal" else "Log ${ready.size} ${if (ready.size == 1) "food" else "foods"}") }
+            if (meal == null) TextButton(onClick = { naming = true }, enabled = ready.isNotEmpty() && !logging) { Text("Save as meal") }
             TextButton(onClick = { scope.launch { store.ai.remove(id); onClose() } }) { Text("Discard photo") }
         }
-        if (ready.size < rows.size) MutedText("Foods without a match or a valid amount aren't logged.")
-        MutedText("The AI's grams are estimates; a scale or the package beats them. The photo is deleted once you log or discard.")
+        if (ready.size < rows.size) MutedText("Foods without a match or a valid amount aren't logged${if (meal == null) " or saved" else ""}.")
+        MutedText("The AI's grams are estimates; a scale or the package beats them. The photo is deleted once you log or discard; a saved meal stays.")
     }
     if (picking) minute?.let { m -> TimeDialog(m, onDismiss = { picking = false }) { picking = false; minute = it } }
+    if (naming) RecipeNameDialog(
+        ready.size, 0, { naming = false }, title = "Save as meal",
+        initial = rows.filter { it.food != null }.map { it.ai.nameEn.ifEmpty { it.ai.nameDe } }.filter { it.isNotEmpty() }.distinct().joinToString(", ").replaceFirstChar { it.uppercase() },
+        hint = "Photographed the whole batch? Enter how many servings it makes.",
+    ) { name, servings ->
+        naming = false
+        scope.launch { saved = store.saveRecipe(name, servings, ready) }
+    }
     swapping?.let { i ->
         val r = rows.getOrNull(i) ?: return@let
         SwapDialog(store, r.options, listOf(r.ai.nameDe, r.ai.nameEn).firstOrNull { it.isNotEmpty() } ?: "", onDismiss = { swapping = null }) { f ->

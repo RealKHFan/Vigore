@@ -294,7 +294,7 @@ fun EntryRow(entry: Entry, selected: Boolean = false, onLongClick: (() -> Unit)?
         Column(Modifier.weight(1f)) {
             Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (entry.isQuick) "Quick add" else amountText(entry.grams, entry.unit, entry.portion, entry.portionGrams)) + " · " + timeText(entry.minute),
+                listOfNotNull(entry.meal, if (entry.isQuick) "Quick add" else amountText(entry.grams, entry.unit, entry.portion, entry.portionGrams), timeText(entry.minute)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

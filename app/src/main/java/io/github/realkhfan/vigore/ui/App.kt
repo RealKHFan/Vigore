@@ -1,5 +1,10 @@
 package io.github.realkhfan.vigore.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -46,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -110,9 +116,21 @@ enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: Image
  */
 @Composable
 fun VigoreApp(store: Store, version: String, resumeTick: Int) {
-    val today = remember(resumeTick) { LocalDate.now().toEpochDay().toInt() }
-    val nowMinute = remember(resumeTick) { LocalTime.now().let { it.hour * 60 + it.minute } }
-    val year = remember(resumeTick) { LocalDate.now().year }
+    // The date moves on at midnight (or a clock change) even while Vigore stays open in front.
+    val context = LocalContext.current
+    var dateTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { dateTick++ }
+        }
+        val filter = IntentFilter().apply { addAction(Intent.ACTION_DATE_CHANGED); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) }
+        // Only the system sends these; before Android 13 there is no flag to give.
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else context.registerReceiver(receiver, filter)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    val today = remember(resumeTick, dateTick) { LocalDate.now().toEpochDay().toInt() }
+    val nowMinute = remember(resumeTick, dateTick) { LocalTime.now().let { it.hour * 60 + it.minute } }
+    val year = remember(resumeTick, dateTick) { LocalDate.now().year }
     val scope = rememberCoroutineScope()
     val coach = store.coach
     val backup = store.backup
@@ -223,7 +241,7 @@ private fun Main(store: Store, version: String, today: Int, nowMinute: Int, year
                         onEditRecipe = { open("recipe:$it") },
                         onFixFood = { item -> fixing = TrayItem.encode(listOf(TrayItem(item, 0.0))); open("food:fix:${item.ref.removePrefix("off:")}") },
                         incoming = incoming, onIncomingTaken = { incoming = null },
-                        onBridge = { open("bridge") }, onAiReview = { open("ai:$it") }, onAiQueue = { open("ai") },
+                        onBridge = { open("bridge") }, onAiReview = { open("ai:$it") }, onAiQueue = { open("ai") }, targets = coach.data.targetsFor(day),
                     )
                 }
                 // "food:new", "food:new:<barcode>", "food:fix:<barcode>" (your copy of an Open Food Facts product) or "food:<id>"
@@ -280,6 +298,7 @@ private fun Main(store: Store, version: String, today: Int, nowMinute: Int, year
         "steps" -> StepsScreen(steps, today, resumeTick, ::close)
         "reminders" -> RemindersScreen(coach.data, resumeTick, { coach.save(coach.data.copy(reminders = it)) }, ::close)
         "bridge" -> BridgeScreen(store.ai.settings, ::close)
+        "usda" -> UsdaScreen(store, ::close)
         "ai" -> AiQueueScreen(store, today, { open("ai:$it") }, { open("bridge") }, ::close)
         else -> route.split(':').let { r ->
             when (r[0]) {
@@ -384,8 +403,8 @@ private fun Main(store: Store, version: String, today: Int, nowMinute: Int, year
                     aiNote = queueText(aiQueue)?.let { "AI photos: $it" }, onAi = { open("ai") },
                 )
                 Tab.TRAINING -> TrainingTab(store, today, { open("workout:$it") }, ::open)
-                Tab.STRATEGY -> StrategyTab(coach.data, coachState, today, { open("checkin") }) { open("setup") }
-                Tab.MORE -> MoreTab(version, { store.backup?.let { BackupSettings(store, it) } }, { open("weight") }, { open("body") }, { open("steps") }, { open("reminders") }, { open("bridge") }, startImport) { open("sources") }
+                Tab.STRATEGY -> StrategyTab(coach.data, coachState, today, { open("checkin") }, { coachState?.let { store.reopenGoal(today, it) } }) { open("setup") }
+                Tab.MORE -> MoreTab(version, { store.backup?.let { BackupSettings(store, it) } }, { open("weight") }, { open("body") }, { open("steps") }, { open("reminders") }, { open("bridge") }, startImport, { open("sources") }) { open("usda") }
             }
         }
     }

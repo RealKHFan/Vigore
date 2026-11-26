@@ -211,4 +211,25 @@ class FastLoggingTest {
         log.delete(IncompleteDay(20416))
         assertTrue(log.incompleteDays().first().isEmpty())
     }
+
+    /** 1.4: an AI photo's foods saved as a meal for meal prep, then logged as that one meal. */
+    @Test fun foodsSavedAsAMealLogAsOneEntry() = runBlocking {
+        val foods = listOf(TrayItem(FoodItem("bls:M", "Milch", Source.BLS, milk, "ml"), 300.0), TrayItem(FoodItem("bls:W", "Whey", Source.BLS, whey, "g"), 30.0))
+        val kcal = 300 * 0.64 + 30 * 3.8
+        val whole = store.saveRecipe("Shake", null, foods)
+        assertEquals("Shake", whole.item.name)
+        assertNull(whole.portion) // no servings: the whole dish
+        assertEquals(330.0, whole.grams, 1e-9)
+        assertEquals(kcal, whole.item.macros.kcal * whole.grams / 100, 1e-3)
+
+        val batch = store.saveRecipe("Prep box", 4.0, foods) // the whole batch in the photo, four boxes
+        assertEquals("serving", batch.portion!!.name)
+        assertEquals(330.0 / 4, batch.grams, 1e-9)
+        store.log(listOf(batch), 20416, 12 * 60)
+        val e = log.allEntries().single()
+        assertEquals(batch.item.ref, e.food)
+        assertEquals(kcal / 4, Macros.of(e.per100.times(e.grams / 100)).kcal, 1e-3)
+        assertTrue(e.parts!!.contains("Whey")) // it can still be split into its foods
+        assertEquals(listOf("Shake", "Prep box"), log.allRecipes().map { it.name })
+    }
 }

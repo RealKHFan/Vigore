@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.realkhfan.vigore"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.0"
+        versionCode = 15
+        versionName = "1.4.1"
         // The barcode reader is native code; phones are ARM. Leaving out x86 keeps the APK about 3 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

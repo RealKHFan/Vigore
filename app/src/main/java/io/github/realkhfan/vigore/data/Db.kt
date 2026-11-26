@@ -39,6 +39,8 @@ data class Entry(
     val portion: String? = null,
     val portionGrams: Double? = null,
     val parts: String? = null,
+    /** The meal name given when logging ("Breakfast", or your own). */
+    val meal: String? = null,
 ) {
     val isQuick get() = food == QUICK
     val eaten get() = per100.forAmount(grams)
@@ -76,6 +78,15 @@ data class CustomFood(
 data class Product(@PrimaryKey val code: String, val name: String, val unit: String, val serving: Double?, val per100: Nutrients, val fetchedAt: Long) {
     val ref get() = "off:$code"
     fun item() = FoodItem(ref, name, Source.OFF, per100, unit, serving)
+}
+
+/**
+ * A food from the online USDA search that you opened, kept on the phone so search, favourites and picks find it
+ * again; not in the backup, like [Product].
+ */
+@Entity
+data class UsdaFood(@PrimaryKey val id: Long, val name: String, val unit: String, val serving: Double?, val per100: Nutrients) {
+    fun item() = FoodItem("usda:$id", name, Source.USDA, per100, unit, serving)
 }
 
 /** One weigh-in per day; a second one the same day replaces it. */
@@ -230,6 +241,9 @@ interface Log {
     @Query("SELECT * FROM Product WHERE code = :code") suspend fun product(code: String): Product?
     @Query("SELECT * FROM Product") suspend fun allProducts(): List<Product>
     @Upsert suspend fun save(product: Product)
+    @Query("SELECT * FROM UsdaFood WHERE id = :id") suspend fun usdaFood(id: Long): UsdaFood?
+    @Query("SELECT * FROM UsdaFood") suspend fun allUsdaFoods(): List<UsdaFood>
+    @Upsert suspend fun save(food: UsdaFood)
 
     @Query("SELECT * FROM WeighIn ORDER BY day")
     fun weighIns(): Flow<List<WeighIn>>
@@ -430,12 +444,12 @@ class Converters {
     entities = [
         Entry::class, CustomFood::class, WeighIn::class, Favourite::class, Portion::class, Recipe::class, Ingredient::class,
         IncompleteDay::class, Product::class, Measurement::class, WaterDay::class, StepDay::class, AiPhoto::class,
-        CustomExercise::class, Workout::class, WorkoutSet::class,
+        CustomExercise::class, Workout::class, WorkoutSet::class, UsdaFood::class,
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
-        AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8),
     ],
 )
 @TypeConverters(Converters::class)

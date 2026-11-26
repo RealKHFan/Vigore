@@ -146,6 +146,9 @@ private fun NewPlan(store: Store, old: Plan?, onMade: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Gear.entries.forEach { g -> FilterChip(gear == g, { gear = g }, label = { Text(g.label) }) }
             }
+            if (gear == Gear.HOME) MutedText(
+                "No bench: a pull-up bar, dip bars, rings you can hang at different heights, and light dumbbells. Mostly your body weight, legs one at a time, and higher reps. Where an exercise says bench, a sturdy chair or the sofa works. Add your dumbbells in Plates and rest so the plan only uses those.",
+            )
         }
         item {
             Heading("Training days")

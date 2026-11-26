@@ -50,7 +50,7 @@ class BackupAndDbTest {
         assertNull(BackupFormat.decode(null))
         assertNull(BackupFormat.decode("not json".toByteArray()))
         assertNull(BackupFormat.decode("""{"app":"kotoba","format":1}""".toByteArray()))
-        broken { it.replace("\"format\": 7", "\"format\": 8") }
+        broken { it.replace("\"format\": 8", "\"format\": 9") }
         broken { it.replace("\"checkInDay\": \"5\"", "\"checkInDay\": \"8\"") }
         broken { it.replace("64.25", "4000") } // weight out of range
         broken { it.replace("450", "1440") } // minute past the day
