@@ -471,18 +471,13 @@ class ScreensTest {
         again("48-ai-review-end")
     }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test fun aiSaveMeal() {
         val id = seedAiQueue()
         shot("73-ai-save-meal") { AiReviewScreen(store, id, today) {} }
         waitFor("Together")
         compose.onNodeWithText("Save as meal").performScrollTo().performClick()
+        // No taps inside the dialog: its text field never lets Robolectric go idle (see 0.1). Saving is in FastLoggingTest.
         dialogShot("73-ai-save-meal")
-        compose.onNodeWithText("Save").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Log meal"), 5_000)
-        compose.onNodeWithText("Log meal").performScrollTo()
-        settle()
-        again("74-ai-meal-saved")
     }
 
     @Test fun bridge() = shot("49-bridge") { BridgeScreen(store.ai.settings) {} }
