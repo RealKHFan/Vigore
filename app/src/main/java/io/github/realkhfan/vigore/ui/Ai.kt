@@ -459,7 +459,7 @@ fun BridgeScreen(settings: BridgeSettings, onClose: () -> Unit) {
         working = false
     }
 
-    StatScreen("AI bridge", onClose) {
+    StatScreen("AI bridge", onClose, secure = true) {
         MutedText(
             "Vigore sends food photos to vigore-bridge on your Pi, which asks the AI on your computer. The bridge's log " +
                 "shows the pairing token and its certificate's SHA-256.",

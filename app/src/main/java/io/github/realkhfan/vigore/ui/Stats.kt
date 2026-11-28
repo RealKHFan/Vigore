@@ -111,8 +111,8 @@ private fun StatRow(label: String, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatScreen(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    Secure()
+fun StatScreen(title: String, onClose: () -> Unit, secure: Boolean = false, content: @Composable () -> Unit) {
+    if (secure) Secure()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -224,7 +224,7 @@ fun EnergyCard(state: CoachState?, phases: List<Phase>, today: Int, onOpen: () -
 @Composable
 fun EnergyScreen(state: CoachState?, phases: List<Phase>, today: Int, onClose: () -> Unit) {
     var length by rememberSaveable { mutableIntStateOf(30) }
-    StatScreen("Energy balance", onClose) {
+    StatScreen("Energy balance", onClose, secure = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(7, 30, 90).forEach { d -> FilterChip(selected = length == d, onClick = { length = d }, label = { Text("$d days") }) }
         }
@@ -347,7 +347,7 @@ fun NutrientsScreen(store: Store, data: CoachData, today: Int, incomplete: Set<I
     val days = used.map { it.day }.distinct().size
     val totals = remember(used, days) { if (days == 0) Nutrients.of() else Stats.total(used, days) }
     val refs = references(data, today, data.targetsFor(end))
-    StatScreen("Nutrients", onClose) {
+    StatScreen("Nutrients", onClose, secure = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1 to "Day", 7 to "7 days", 30 to "30 days").forEach { (d, label) ->
                 FilterChip(selected = length == d, onClick = { length = d; end = if (d == 1) today else today - 1 }, label = { Text(label) })

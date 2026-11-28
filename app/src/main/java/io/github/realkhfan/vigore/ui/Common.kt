@@ -115,7 +115,7 @@ fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifi
     )
 }
 
-/** Blocks screenshots and the recent-apps preview while a screen with body data is shown. */
+/** Blocks screenshots and the recent-apps preview while a screen with body data (or the bridge token) is shown. */
 @Composable
 fun Secure() {
     val window = LocalActivity.current?.window ?: return

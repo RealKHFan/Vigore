@@ -79,6 +79,8 @@ import io.github.realkhfan.vigore.RestTimer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -778,5 +780,29 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Add").performClick()
         compose.onNodeWithText("Log weight").assertExists()
         captureScreenRoboImage("src/test/screenshots/20-plus-menu.png")
+    }
+
+    /** RKF couldn't take a screenshot of a reviewed food photo: only body data and the bridge token block them. */
+    @Test fun screenshotsAreBlockedOnlyWhereNeeded() {
+        val id = seedAiQueue()
+        var window: android.view.Window? = null
+        var route by mutableStateOf("review")
+        compose.setContent {
+            window = androidx.activity.compose.LocalActivity.current?.window
+            when (route) {
+                "review" -> AiReviewScreen(store, id, today) {}
+                "queue" -> AiQueueScreen(store, today, {}, {}, {})
+                "bridge" -> BridgeScreen(store.ai.settings) {}
+                else -> {}
+            }
+        }
+        fun secure(): Boolean { compose.waitForIdle(); return (window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0 }
+        assertFalse(secure())
+        route = "queue"
+        assertFalse(secure())
+        route = "bridge"
+        assertTrue(secure())
+        route = "none"
+        assertFalse(secure())
     }
 }

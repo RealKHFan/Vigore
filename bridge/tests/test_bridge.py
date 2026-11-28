@@ -270,6 +270,10 @@ class RequestShapeTest(unittest.TestCase):
     def test_prompt_forbids_nutrients(self):
         self.assertIn("Never give calories or nutrients", bridge.PROMPT)
 
+    def test_prompt_splits_the_notes_ingredients(self):
+        # RKF's note "Eier mit Frischkäse und Lauchzwiebeln im Ofen gebacken" came back as one dish no food is called.
+        self.assertIn("give each named ingredient as its own item", bridge.PROMPT)
+
 
 class ServerTestBase(unittest.TestCase):
     provider = "openai"

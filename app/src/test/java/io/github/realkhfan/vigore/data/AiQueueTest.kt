@@ -104,6 +104,13 @@ class AiQueueTest {
         log.insertEntries(listOf(mine))
         assertEquals(mine.food, store.match(oats).first().ref)
         assertEquals(emptyList<FoodItem>(), store.match(AiItem("", "", 10, "other", null)))
+        // RKF's first photo: baked eggs with cream cheese and spring onions came back as one dish no food is called.
+        // The dish before "mit", not a baked pastry with "Schmand" in its filling (the last word).
+        assertTrue(best(AiItem("omelette", "Rührei mit Schmand", 250, "baked", 0.85)).startsWith("Rührei"))
+        // Listed separately (bridge 0.3.1), each finds its food.
+        assertEquals("Hühnerei gebacken", best(AiItem("egg", "Hühnerei", 150, "baked", 0.8)))
+        assertTrue(best(AiItem("cream cheese", "Frischkäse", 40, "raw", 0.7)).startsWith("Frischkäse"))
+        assertEquals("Frühlingszwiebel/Lauchzwiebel, gebacken", best(AiItem("spring onion", "Lauchzwiebel", 20, "baked", 0.7)))
     }
 
     @Test fun dataFrom06SurvivesTheUpgrade() {

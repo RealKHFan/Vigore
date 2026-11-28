@@ -32,7 +32,7 @@ The app's tile opens a short "vigore-bridge … is running" page. Your browser w
 
 - **Data:** `/DATA/AppData/vigore-bridge/data` (token + certificate).
 - **Change provider, model or key:** the app's settings in CasaOS → environment variables → save.
-- **Update:** in the app's settings, change the image tag (e.g. `…:0.2.0` → `…:0.3.0`) → save. The token and certificate are kept.
+- **Update:** in the app's settings, change the image tag (e.g. `…:0.3.0` → `…:0.3.1`) → save. The token and certificate are kept.
 - **New token and certificate** (e.g. if your phone is lost): stop the app, run `sudo rm -r /DATA/AppData/vigore-bridge/data`, start it again. Vigore has to pair again.
 
 ## Install from the command line
@@ -127,7 +127,7 @@ Every request except `GET /` needs the header `Authorization: Bearer <token>`. C
 
 **`GET /v1/status`** checks the connection:
 ```json
-{"ok": true, "version": "0.3.0", "provider": "ollama", "model": "qwen3.5:4b", "ai_reachable": true}
+{"ok": true, "version": "0.3.1", "provider": "ollama", "model": "qwen3.5:4b", "ai_reachable": true}
 ```
 `ai_reachable` is `false` when the AI computer or service can't be reached (checked in about 3 seconds).
 

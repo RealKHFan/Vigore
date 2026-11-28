@@ -23,7 +23,7 @@ import urllib.request
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 BRIDGE_UID = 10001                 # the unprivileged user the server runs as
 MAX_BODY = 8 * 1024 * 1024         # base64 of the largest image plus the JSON around it
 MAX_IMAGE = 5 * 1024 * 1024        # Anthropic's per-image limit; the phone sends ~0.3 MB
@@ -57,6 +57,7 @@ Reply with JSON only, no prose and no code fences, in exactly this shape:
 {"items":[{"name_en":"rolled oats","name_de":"Haferflocken","grams":60,"preparation":"raw","confidence":0.8}]}
 Rules:
 - One item per food or drink that will be eaten. Split a meal into its parts when they are clearly separate (steak, fries, salad); keep a dish whole when it is one thing (lasagne).
+- When the note says what a home-made dish is made of (for example "eggs with cream cheese and spring onions, baked"), give each named ingredient as its own item with its share of the grams, not one dish.
 - name_en: plain generic English name. name_de: the usual German name as used in a German food database. No brand unless it is clearly readable on a package.
 - grams: your best estimate of the edible amount in grams, as a number (for drinks, millilitres count as grams). Use scales, packages, hands, cutlery and plate size as references.
 - preparation: one of raw, cooked, boiled, fried, baked, grilled, roasted, steamed, other.

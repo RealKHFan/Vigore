@@ -419,7 +419,7 @@ fun CompareScreen(photos: Photos, first: Int, second: Int, today: Int, onClose: 
     var a by rememberSaveable { mutableIntStateOf(first) }
     var b by rememberSaveable { mutableIntStateOf(second) }
     val days = photos.all.map { it.day }.distinct().sorted()
-    StatScreen("Compare", onClose) {
+    StatScreen("Compare", onClose, secure = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pose.entries.forEach { p -> FilterChip(selected = pose == p, onClick = { pose = p }, label = { Text(p.label) }) }
         }

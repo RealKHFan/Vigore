@@ -297,16 +297,19 @@ class Store(
      * the English name, then the German name's last word. Each search puts your history and favourites first.
      */
     suspend fun match(item: AiItem): List<FoodItem> {
+        val de = item.nameDe.trim()
+        // "Rührei mit Schmand": the dish is what comes before "mit"; the last word is only the last resort.
+        val head = de.substringBefore(" mit ").trim().takeIf { it != de }
         val queries = listOfNotNull(
-            AiItem.PREPARED[item.preparation]?.let { "${item.nameDe} $it" }.takeIf { item.nameDe.isNotBlank() },
-            item.nameDe, item.nameEn, item.nameDe.substringAfterLast(' ').takeIf { ' ' in item.nameDe.trim() },
+            AiItem.PREPARED[item.preparation]?.let { "$de $it" }.takeIf { de.isNotEmpty() },
+            de, head, item.nameEn, de.substringAfterLast(' ').takeIf { ' ' in de },
         ).filter { it.isNotBlank() }.distinct()
-        val found = LinkedHashMap<String, FoodItem>()
-        for (q in queries) search(q).take(10).forEach { found.putIfAbsent(it.ref, it) }
         // A cooked food comes in its cooked form first, also when found by its English name ("Broccoli stewed");
-        // raw is the usual state, so it changes nothing.
+        // raw is the usual state, so it changes nothing. Within each search only, so a last-resort search can't jump ahead.
         val words = if (item.preparation == "raw" || item.preparation !in AiItem.PREPARED) emptyList() else listOfNotNull(AiItem.PREPARED[item.preparation], item.preparation, AiItem.ENGLISH[item.preparation]).map(Foods::norm)
-        return found.values.sortedBy { f -> if (words.any { it in Foods.norm(f.name) }) 0 else 1 }
+        val found = LinkedHashMap<String, FoodItem>()
+        for (q in queries) search(q).take(10).sortedBy { f -> if (words.any { it in Foods.norm(f.name) }) 0 else 1 }.forEach { found.putIfAbsent(it.ref, it) }
+        return found.values.toList()
     }
 
     /** Foods matching [query]: favourites, your history, your own foods and recipes first. */
